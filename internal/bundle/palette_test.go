@@ -970,3 +970,46 @@ func TestNativeTokenAndTailwindV4Emission(t *testing.T) {
 		}
 	}
 }
+
+func TestSeasonsVariantsCompileAndConfig(t *testing.T) {
+	src := EmbeddedSource()
+	pack, ok := src.FindExactThemePack("seasons")
+	if !ok {
+		t.Fatal("missing builtin seasons theme")
+	}
+	if len(pack.Manifest.Variants) != 4 {
+		t.Fatalf("expected 4 variants in seasons manifest, got %d", len(pack.Manifest.Variants))
+	}
+	preview := CompileStudioPreviewTokensFromPacks([]ThemePack{pack})
+	for _, key := range []string{"spring", "summer", "autumn", "winter"} {
+		sel := `html[data-ag-theme="seasons"][data-ag-theme-variant="` + key + `"]`
+		if !strings.Contains(pack.HostTokenCSS(), sel) {
+			t.Errorf("HostTokenCSS missing variant selector %s", sel)
+		}
+		if !strings.Contains(pack.StudioCSS(), sel) {
+			t.Errorf("StudioCSS missing variant selector %s", sel)
+		}
+		if !strings.Contains(pack.PaneCSS(), sel) {
+			t.Errorf("PaneCSS missing variant selector %s", sel)
+		}
+		if !strings.Contains(pack.SwarmCSS(), sel) {
+			t.Errorf("SwarmCSS missing variant selector %s", sel)
+		}
+		pvSel := `.ag-st-stage[data-scene-theme="seasons"][data-scene-mode="` + key + `"]`
+		if !strings.Contains(preview, pvSel) {
+			t.Errorf("preview tokens missing %s", pvSel)
+		}
+	}
+	ts := ParseThemeSettingsMap(map[string]any{
+		"seasons": map[string]any{"variant": "autumn"},
+	})
+	if ts["seasons"].Variant != "autumn" {
+		t.Fatalf("expected variant autumn, got %q", ts["seasons"].Variant)
+	}
+	invalid := ParseThemeSettingsMap(map[string]any{
+		"seasons": map[string]any{"variant": "bad variant!"},
+	})
+	if _, exists := invalid["seasons"]; exists {
+		t.Fatal("expected invalid variant key to be rejected")
+	}
+}

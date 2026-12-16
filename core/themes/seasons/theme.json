@@ -1,0 +1,55 @@
+{
+  "$schema": "../../../schemas/theme.schema.json",
+  "id": "seasons",
+  "name": "四季主题",
+  "subtitle": "春生 · 夏长 · 秋收 · 冬藏",
+  "sceneSubtitle": {
+    "light": "春樱微雨 · 嫩柳生烟",
+    "dark": "寒江飞雪 · 孤灯映月"
+  },
+  "stageFallback": {
+    "light": "linear-gradient(145deg, #F5FAF2 0%, #EEF6EA 52%, #E1EEDC 100%)",
+    "dark": "linear-gradient(145deg, #0D121B 0%, #141C29 52%, #090D14 100%)"
+  },
+  "variants": [
+    {
+      "key": "spring",
+      "label": "春",
+      "mode": "light",
+      "subtitle": "春樱微雨 · 嫩柳生烟",
+      "stageFallback": "linear-gradient(145deg, #F5FAF2 0%, #EEF6EA 52%, #E1EEDC 100%)"
+    },
+    {
+      "key": "summer",
+      "label": "夏",
+      "mode": "light",
+      "subtitle": "荷风蝉鸣 · 晴空翠微",
+      "stageFallback": "linear-gradient(145deg, #EFF8FA 0%, #E5F3F5 52%, #D4EAEF 100%)"
+    },
+    {
+      "key": "autumn",
+      "label": "秋",
+      "mode": "dark",
+      "subtitle": "霜林尽染 · 落叶流金",
+      "stageFallback": "linear-gradient(145deg, #1B120E 0%, #241812 52%, #120C09 100%)"
+    },
+    {
+      "key": "winter",
+      "label": "冬",
+      "mode": "dark",
+      "subtitle": "寒江飞雪 · 孤灯映月",
+      "stageFallback": "linear-gradient(145deg, #0D121B 0%, #141C29 52%, #090D14 100%)"
+    }
+  ],
+  "description": "春樱微雨、夏荷晴空、秋林流金、冬雪寒江——四时风物集于一卷；右下角自由切换春夏秋冬，随四时流转同步变换界面配色与 WebGL2 实时意境画布。",
+  "order": 5,
+  "version": "1.0.0",
+  "preview": {
+    "greetingSlot": {
+      "width": "5px",
+      "height": "5px",
+      "borderRadius": "999px",
+      "background": "var(--sk-accent)"
+    }
+  }
+}
