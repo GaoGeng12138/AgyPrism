@@ -2,6 +2,7 @@ package bundle
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -77,8 +78,12 @@ func CompileStudioPreviewTokensFromPacks(packs []ThemePack) string {
 			veil = fmt.Sprintf("%d%%", m.Backdrop.Chrome)
 			veilEnd = fmt.Sprintf("%d%%", m.Backdrop.ChromeEnd)
 		}
-		sbSel := fmt.Sprintf("color-mix(in srgb, %s %s, transparent)", m.Ink.Foreground, map[string]string{"light": "11%", "dark": "14%"}[mode])
-		sbRaised := fmt.Sprintf("color-mix(in srgb, %s %s, transparent)", m.Ink.Foreground, map[string]string{"light": "8%", "dark": "10%"}[mode])
+		sbPctSel, sbPctRaised := "11%", "8%"
+		if inferModeIsDark(m) {
+			sbPctSel, sbPctRaised = "14%", "10%"
+		}
+		sbSel := fmt.Sprintf("color-mix(in srgb, %s %s, transparent)", m.Ink.Foreground, sbPctSel)
+		sbRaised := fmt.Sprintf("color-mix(in srgb, %s %s, transparent)", m.Ink.Foreground, sbPctRaised)
 		sendBg, sendFg := m.Controls.SendBg, m.Controls.SendFg
 		border, hairline := m.Borders.Border, m.Borders.Hairline
 		crestBg, crestImg := m.Crest.Bg, m.Crest.Image
@@ -138,6 +143,16 @@ func CompileStudioPreviewTokensFromPacks(packs []ThemePack) string {
 		}
 		writeMode(pack.Manifest.ID, "light", pack.Manifest.HasScene, *pack.Palette, pack.Palette.Light)
 		writeMode(pack.Manifest.ID, "dark", pack.Manifest.HasScene, *pack.Palette, pack.Palette.Dark)
+		if len(pack.Palette.Variants) > 0 {
+			keys := make([]string, 0, len(pack.Palette.Variants))
+			for k := range pack.Palette.Variants {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				writeMode(pack.Manifest.ID, k, pack.Manifest.HasScene, *pack.Palette, pack.Palette.Variants[k])
+			}
+		}
 	}
 	return b.String()
 }

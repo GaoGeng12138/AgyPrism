@@ -29,6 +29,14 @@ type ThemeModeStrings struct {
 	Light string `json:"light,omitempty"`
 }
 
+type ThemeVariantSpec struct {
+	Key           string `json:"key"`
+	Label         string `json:"label"`
+	Mode          string `json:"mode"`
+	Subtitle      string `json:"subtitle,omitempty"`
+	StageFallback string `json:"stageFallback,omitempty"`
+}
+
 // PreviewSlotSpec is an open, CSS-safe declarative ornament slot for the Studio preview skeleton.
 // Themes supply arbitrary geometry, CSS background/gradient, or a data:image/svg+xml URI without touching studio.js.
 type PreviewSlotSpec struct {
@@ -84,10 +92,11 @@ type ManifestSpec struct {
 	SceneSubtitle  *ThemeModeStrings `json:"sceneSubtitle,omitempty"`
 	StageFallback  *ThemeModeStrings `json:"stageFallback,omitempty"`
 	Description    string            `json:"description"`
-	Order          int               `json:"order"`
-	Version        string            `json:"version"`
-	CleanChatLabel string            `json:"cleanChatLabel,omitempty"`
-	Preview        *ThemePreviewSpec `json:"preview,omitempty"`
+	Order          int                `json:"order"`
+	Version        string             `json:"version"`
+	CleanChatLabel string             `json:"cleanChatLabel,omitempty"`
+	Variants       []ThemeVariantSpec `json:"variants,omitempty"`
+	Preview        *ThemePreviewSpec  `json:"preview,omitempty"`
 }
 
 // ThemeBackdropManifest projects a theme's unified wallpaper & floating-surface capabilities and per-mode defaults to Studio & Host.
@@ -273,6 +282,28 @@ func compilePack(dirID, source string, disableJS bool, readFile func(string) (st
 		for _, v := range []string{m.StageFallback.Light, m.StageFallback.Dark} {
 			if validateCSSSyntax(m.ID, "manifest", "stageFallback", v) != nil {
 				return nil, fmt.Errorf("invalid stageFallback in %q", m.ID)
+			}
+		}
+	}
+	if len(m.Variants) > 0 {
+		seen := make(map[string]struct{}, len(m.Variants))
+		for _, v := range m.Variants {
+			k := strings.TrimSpace(v.Key)
+			if !isValidThemeID(k) {
+				return nil, fmt.Errorf("theme %q invalid variant key %q", m.ID, v.Key)
+			}
+			if _, dup := seen[k]; dup {
+				return nil, fmt.Errorf("theme %q duplicate variant key %q", m.ID, k)
+			}
+			seen[k] = struct{}{}
+			if strings.TrimSpace(v.Label) == "" {
+				return nil, fmt.Errorf("theme %q variant %q requires a non-empty label", m.ID, k)
+			}
+			if v.Mode != "light" && v.Mode != "dark" {
+				return nil, fmt.Errorf("theme %q variant %q mode must be \"light\" or \"dark\", got %q", m.ID, k, v.Mode)
+			}
+			if validateCSSSyntax(m.ID, "manifest", "variants."+k+".stageFallback", v.StageFallback) != nil {
+				return nil, fmt.Errorf("invalid variant stageFallback in %q (%s)", m.ID, k)
 			}
 		}
 	}

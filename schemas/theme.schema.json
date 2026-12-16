@@ -49,6 +49,22 @@
       "type": "string",
       "description": "Optional label shown in Studio for this theme's clean-chat-layer toggle (e.g. hiding drifting foreground motifs in chat)."
     },
+    "variants": {
+      "type": "array",
+      "description": "Optional list of theme variants (e.g. Spring/Summer/Autumn/Winter) displayed as selectable thumbnail cards in Studio.",
+      "items": {
+        "type": "object",
+        "required": ["key", "label", "mode"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+          "label": { "type": "string", "minLength": 1 },
+          "mode": { "type": "string", "enum": ["light", "dark"] },
+          "subtitle": { "type": "string" },
+          "stageFallback": { "type": "string" }
+        }
+      }
+    },
     "preview": {
       "type": "object",
       "description": "Optional open declarative ornament slots rendered inside the Studio preview skeleton without modifying studio.js.",

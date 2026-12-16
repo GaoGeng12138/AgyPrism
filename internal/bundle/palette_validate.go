@@ -71,6 +71,18 @@ func validateResolved(id string, p ThemePalette) error {
 	if err := validateModePalette(id, "dark", p.Dark); err != nil {
 		return err
 	}
+	for k, v := range p.Variants {
+		if !isValidThemeID(k) {
+			return fmt.Errorf("theme %q invalid variant key %q", id, k)
+		}
+		modeLabel := "light"
+		if inferModeIsDark(v) {
+			modeLabel = "dark"
+		}
+		if err := validateModePaletteWithScope(id, "variant:"+k, modeLabel == "dark", v); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -125,7 +137,10 @@ const (
 )
 
 func validateModePalette(id, mode string, m ModePalette) error {
-	isDark := mode == "dark"
+	return validateModePaletteWithScope(id, mode, mode == "dark", m)
+}
+
+func validateModePaletteWithScope(id, mode string, isDark bool, m ModePalette) error {
 	coreSurfaces := [8]struct {
 		name string
 		val  string

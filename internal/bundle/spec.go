@@ -17,8 +17,9 @@ type PaletteSpec struct {
 	Radius     PaletteRadius     `json:"radius"`
 	Traits     ThemeTraits       `json:"traits,omitempty"`
 	DockStyle  PaletteDockStyle  `json:"dockStyle,omitempty"`
-	Light      ModeSpec          `json:"light"`
-	Dark       ModeSpec          `json:"dark"`
+	Light      ModeSpec            `json:"light"`
+	Dark       ModeSpec            `json:"dark"`
+	Variants   map[string]ModeSpec `json:"variants,omitempty"`
 }
 
 type ModeSpec struct {
@@ -124,7 +125,14 @@ func ParsePalette(raw string) (ThemePalette, error) {
 	if err := dec.Decode(&spec); err != nil {
 		return ThemePalette{}, fmt.Errorf("invalid palette.json: %w", err)
 	}
-	return ThemePalette{Version: spec.Version, Typography: spec.Typography, Radius: spec.Radius, Traits: spec.Traits, DockStyle: spec.DockStyle, Light: spec.Light.palette(), Dark: spec.Dark.palette()}, nil
+	var variants map[string]ModePalette
+	if len(spec.Variants) > 0 {
+		variants = make(map[string]ModePalette, len(spec.Variants))
+		for k, v := range spec.Variants {
+			variants[k] = v.palette()
+		}
+	}
+	return ThemePalette{Version: spec.Version, Typography: spec.Typography, Radius: spec.Radius, Traits: spec.Traits, DockStyle: spec.DockStyle, Light: spec.Light.palette(), Dark: spec.Dark.palette(), Variants: variants}, nil
 }
 
 func (m ModeSpec) palette() ModePalette {

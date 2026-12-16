@@ -11,8 +11,9 @@ type ThemePalette struct {
 	Radius     PaletteRadius     `json:"radius"`
 	Traits     ThemeTraits       `json:"traits,omitempty"`
 	DockStyle  PaletteDockStyle  `json:"dockStyle,omitempty"`
-	Light      ModePalette       `json:"light"`
-	Dark       ModePalette       `json:"dark"`
+	Light      ModePalette            `json:"light"`
+	Dark       ModePalette            `json:"dark"`
+	Variants   map[string]ModePalette `json:"variants,omitempty"`
 }
 
 type ThemeTraits struct {

@@ -8,6 +8,15 @@ import (
 // Both Antigravity documents can redeclare native tokens on body. Keep the
 // Tailwind aliases at the same scope to avoid inheriting a stale root color.
 // Only the main window needs the extra Onyx selectors.
+func nativeVariantSelectors(themeID, variant string, onyx bool) string {
+	root := fmt.Sprintf(`html[data-ag-theme=%q][data-ag-theme-variant=%q]`, themeID, variant)
+	selectors := []string{root, root + " body", root + " body[data-agy-theme]"}
+	if onyx {
+		selectors = append(selectors, root+` body[data-agy-theme][data-newux-theme="onyx"]`)
+	}
+	return strings.Join(selectors, ",\n")
+}
+
 func nativeModeSelectors(themeID, mode string, onyx bool) string {
 	root := fmt.Sprintf(`html[data-ag-theme=%q]`, themeID)
 	explicit := root + fmt.Sprintf(`[data-ag-theme-mode=%q]`, mode)

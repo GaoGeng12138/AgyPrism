@@ -75,6 +75,7 @@ type ThemeBackdropOverride struct {
 	EdgeReveal  *int   `json:"edgeReveal,omitempty"`  // [0..100]
 	SidePanel   *int   `json:"sidePanel,omitempty"`   // [65..100]
 	CleanChat   *bool  `json:"cleanChat,omitempty"`   // optional clean chat layer toggle
+	Variant     string `json:"variant,omitempty"`     // optional active variant key (e.g. "spring", "summer", "autumn", "winter")
 }
 
 func (o ThemeBackdropOverride) IsEmpty() bool {
@@ -84,10 +85,15 @@ func (o ThemeBackdropOverride) IsEmpty() bool {
 		o.ChatCore == nil && o.ChatEdge == nil &&
 		o.ChatFeather == nil &&
 		o.AmbientBlur == nil && o.EdgeReveal == nil &&
-		o.SidePanel == nil && o.CleanChat == nil
+		o.SidePanel == nil && o.CleanChat == nil &&
+		strings.TrimSpace(o.Variant) == ""
 }
 
 func ValidateThemeBackdropOverride(o ThemeBackdropOverride) (ThemeBackdropOverride, error) {
+	o.Variant = strings.TrimSpace(o.Variant)
+	if o.Variant != "" && !isValidThemeID(o.Variant) {
+		return ThemeBackdropOverride{}, fmt.Errorf("invalid theme variant %q", o.Variant)
+	}
 	o.Style = strings.TrimSpace(strings.ToLower(o.Style))
 	if o.Style != "" {
 		switch o.Style {
@@ -160,6 +166,9 @@ func MergeThemeBackdropOverride(base, patch ThemeBackdropOverride) ThemeBackdrop
 	copyInt(&out.EdgeReveal, patch.EdgeReveal)
 	copyInt(&out.SidePanel, patch.SidePanel)
 	copyBool(&out.CleanChat, patch.CleanChat)
+	if v := strings.TrimSpace(patch.Variant); v != "" {
+		out.Variant = v
+	}
 	return out
 }
 
@@ -223,7 +232,8 @@ func ThemeSettingsEqual(a, b map[string]ThemeBackdropOverride) bool {
 			!eqInt(va.Chrome, vb.Chrome) || !eqInt(va.ChromeBlur, vb.ChromeBlur) ||
 			!eqInt(va.ChatCore, vb.ChatCore) || !eqInt(va.ChatEdge, vb.ChatEdge) ||
 			!eqInt(va.AmbientBlur, vb.AmbientBlur) || !eqInt(va.EdgeReveal, vb.EdgeReveal) ||
-			!eqInt(va.SidePanel, vb.SidePanel) || !eqBool(va.CleanChat, vb.CleanChat) {
+			!eqInt(va.SidePanel, vb.SidePanel) || !eqBool(va.CleanChat, vb.CleanChat) ||
+			va.Variant != vb.Variant {
 			return false
 		}
 	}

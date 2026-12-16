@@ -77,22 +77,43 @@ func (r ResolvedTheme) frameCSS(shared *cssDeclList, descendants string, emit fu
 			m = r.Palette.Dark
 			selector = root + `[data-ag-theme-mode="dark"]`
 		}
-		d := newCSSDeclList(96)
-		d.set("color-scheme", mode)
-		d.set("--background", m.Surfaces.Background)
-		d.set("--card", m.Surfaces.Card)
-		d.set("--foreground", m.Ink.Foreground)
-		d.set("--muted-foreground", m.Ink.Muted)
-		d.set("--ag-scrollbar-thumb", m.Controls.ScrollbarThumb)
-		d.set("--ag-scrollbar-thumb-hover", m.Controls.ScrollbarHover)
-		d.extensions(m)
-		emit(d, m, dark)
-		if descendants != "" {
-			selector += ",\n" + selector + " " + descendants
+		blocks = append(blocks, buildFrameBlock(selector, descendants, mode, m, dark, emit))
+	}
+	if len(r.Palette.Variants) > 0 {
+		keys := make([]string, 0, len(r.Palette.Variants))
+		for k := range r.Palette.Variants {
+			keys = append(keys, k)
 		}
-		blocks = append(blocks, selector+" {\n"+d.join()+"\n}")
+		sort.Strings(keys)
+		for _, k := range keys {
+			m := r.Palette.Variants[k]
+			dark := inferModeIsDark(m)
+			mode := "light"
+			if dark {
+				mode = "dark"
+			}
+			selector := fmt.Sprintf(`html[data-ag-theme=%q][data-ag-theme-variant=%q]`, r.ID, k)
+			blocks = append(blocks, buildFrameBlock(selector, descendants, mode, m, dark, emit))
+		}
 	}
 	return joinCSS(blocks...)
+}
+
+func buildFrameBlock(selector, descendants, mode string, m ModePalette, dark bool, emit func(*cssDeclList, ModePalette, bool)) string {
+	d := newCSSDeclList(96)
+	d.set("color-scheme", mode)
+	d.set("--background", m.Surfaces.Background)
+	d.set("--card", m.Surfaces.Card)
+	d.set("--foreground", m.Ink.Foreground)
+	d.set("--muted-foreground", m.Ink.Muted)
+	d.set("--ag-scrollbar-thumb", m.Controls.ScrollbarThumb)
+	d.set("--ag-scrollbar-thumb-hover", m.Controls.ScrollbarHover)
+	d.extensions(m)
+	emit(d, m, dark)
+	if descendants != "" {
+		selector += ",\n" + selector + " " + descendants
+	}
+	return selector + " {\n" + d.join() + "\n}"
 }
 
 func frameControls(d *cssDeclList, m ModePalette) {

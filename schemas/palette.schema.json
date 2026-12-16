@@ -229,6 +229,13 @@
     },
     "dark": {
       "$ref": "#/$defs/modePalette"
+    },
+    "variants": {
+      "type": "object",
+      "description": "Optional per-variant palette definitions (e.g. spring, summer, autumn, winter).",
+      "additionalProperties": {
+        "$ref": "#/$defs/modePalette"
+      }
     }
   },
   "$defs": {

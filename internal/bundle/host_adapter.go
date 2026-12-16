@@ -2,6 +2,7 @@ package bundle
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -274,7 +275,21 @@ func hostSharedBlock(themeID string, p ThemePalette) string {
 }
 
 func hostModeBlocks(themeID, mode string, m ModePalette) string {
-	isDark := mode == "dark"
+	return hostScopedBlocks(
+		nativeModeSelectors(themeID, mode, true),
+		telemetryScopeSelectors(themeID, mode),
+		mode == "dark",
+		m,
+	)
+}
+
+func hostVariantBlocks(themeID, variant string, m ModePalette) string {
+	sel := nativeVariantSelectors(themeID, variant, true)
+	telSel := fmt.Sprintf(`html[data-ag-theme="%s"][data-ag-theme-variant="%s"] #ag-live-metrics-tooltip`, themeID, variant)
+	return hostScopedBlocks(sel, telSel, inferModeIsDark(m), m)
+}
+
+func hostScopedBlocks(rootSelectors, telSelectors string, isDark bool, m ModePalette) string {
 	s := m.Surfaces
 	ink := m.Ink
 	br := m.Brand
@@ -456,15 +471,26 @@ func hostModeBlocks(themeID, mode string, m ModePalette) string {
 
 	decls.extensions(m)
 	var blocks []string
-	blocks = append(blocks, fmt.Sprintf("%s {\n%s\n}", nativeModeSelectors(themeID, mode, true), decls.join()))
+	blocks = append(blocks, fmt.Sprintf("%s {\n%s\n}", rootSelectors, decls.join()))
 
 	// Mirror telemetry tokens onto telemetry element scopes so they override 30-telemetry.css element-level defaults.
-	blocks = append(blocks, fmt.Sprintf("%s {\n%s\n}", telemetryScopeSelectors(themeID, mode), telDecls.join()))
+	blocks = append(blocks, fmt.Sprintf("%s {\n%s\n}", telSelectors, telDecls.join()))
 
 	return strings.Join(blocks, "\n\n")
 }
 
 func (r ResolvedTheme) HostTokenCSS() string {
 	p := r.Palette
-	return joinCSS(hostSharedBlock(r.ID, p), hostModeBlocks(r.ID, "light", p.Light), hostModeBlocks(r.ID, "dark", p.Dark))
+	parts := []string{hostSharedBlock(r.ID, p), hostModeBlocks(r.ID, "light", p.Light), hostModeBlocks(r.ID, "dark", p.Dark)}
+	if len(p.Variants) > 0 {
+		keys := make([]string, 0, len(p.Variants))
+		for k := range p.Variants {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			parts = append(parts, hostVariantBlocks(r.ID, k, p.Variants[k]))
+		}
+	}
+	return joinCSS(parts...)
 }

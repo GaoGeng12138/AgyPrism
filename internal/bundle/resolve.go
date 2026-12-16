@@ -37,7 +37,21 @@ func resolveTokens(p ThemePalette) ThemePalette {
 	r.StudioPill = pickStr(r.StudioPill, r.Pill)
 	p.Light = resolveMode(p.Light, false, p.Traits)
 	p.Dark = resolveMode(p.Dark, true, p.Traits)
+	if len(p.Variants) > 0 {
+		resolvedVariants := make(map[string]ModePalette, len(p.Variants))
+		for k, v := range p.Variants {
+			resolvedVariants[k] = resolveMode(v, inferModeIsDark(v), p.Traits)
+		}
+		p.Variants = resolvedVariants
+	}
 	return p
+}
+
+func inferModeIsDark(m ModePalette) bool {
+	if r, g, b, ok := parseOpaqueHex(m.Surfaces.Background); ok {
+		return cieLightnessRGB(r, g, b) < 50.0
+	}
+	return false
 }
 
 func resolveMode(m ModePalette, dark bool, traits ThemeTraits) ModePalette {
