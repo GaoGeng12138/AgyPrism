@@ -403,6 +403,17 @@ func Run(opts Options) {
 	if !opts.Cli.RunOnce && opts.SpawnRelaunch != nil {
 		rc := cdp.NewRelaunchController()
 		rc.Spawn = opts.SpawnRelaunch
+		rc.CanRelaunch = func(_ cdp.HostProc) (bool, string) {
+			if ls == nil {
+				return false, "ls-unavailable"
+			}
+			authCtx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+			defer cancel()
+			if !ls.IsAuthenticated(authCtx) {
+				return false, "unauthenticated-or-oauth-in-progress"
+			}
+			return true, ""
+		}
 		mgr.Relauncher = rc
 	}
 	mgrPtr.Store(mgr)

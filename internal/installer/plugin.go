@@ -413,3 +413,65 @@ func EnablePlugin() error {
 	}
 	return nil
 }
+
+// DisableConflictingLegacyPlugin 在安装 AgyPrism 时自动停用旧版同源 agytheme 插件及其 sidecar，
+// 防止两个插件在后台同时争抢同一窗口 DOM 与样式标签造成闪烁及卡顿。
+func DisableConflictingLegacyPlugin(pluginsDir string) bool {
+	if strings.TrimSpace(pluginsDir) == "" {
+		return false
+	}
+	legacyDir := filepath.Join(pluginsDir, "agytheme")
+	if !shared.FileExists(legacyDir) {
+		return false
+	}
+	_ = shared.MoveToTrash(filepath.Join(legacyDir, "sidecars"))
+	if strings.TrimSpace(os.Getenv("AGYPRISM_PLUGINS_DIR")) == "" {
+		if agy := FindAgy(); agy != "" {
+			_ = shared.RunCmd(10*time.Second, agy, "plugin", "disable", "agytheme")
+		}
+	}
+	return true
+}
+
+// HasCompletedHostLogin 判断指定通道的 Antigravity 是否已完成过首次账号登录。
+// 若用户正处于首次登录引导或浏览器 OAuth 回调途中，返回 false，避免安装激活阶段杀掉正在等待登录回调的窗口。
+func HasCompletedHostLogin(channel string) bool {
+	home, _ := os.UserHomeDir()
+	if home == "" {
+		return false
+	}
+	isInsiders := strings.EqualFold(strings.TrimSpace(channel), "insiders")
+	convSub := "antigravity"
+	appFolder := "Antigravity"
+	if isInsiders {
+		convSub = "antigravity-insiders"
+		appFolder = "Antigravity - Insiders"
+	}
+	var storageCandidates []string
+	if runtime.GOOS == "windows" {
+		if appData := strings.TrimSpace(os.Getenv("APPDATA")); appData != "" {
+			storageCandidates = append(storageCandidates, filepath.Join(appData, appFolder, "app_storage.json"))
+		}
+	} else if runtime.GOOS == "darwin" {
+		storageCandidates = append(storageCandidates, filepath.Join(home, "Library", "Application Support", appFolder, "app_storage.json"))
+	} else {
+		storageCandidates = append(storageCandidates, filepath.Join(home, ".config", appFolder, "app_storage.json"))
+	}
+	for _, sp := range storageCandidates {
+		var raw map[string]any
+		if shared.ReadJSONFile(sp, &raw) {
+			if u, ok := raw["agy.onboarding.lastLoginUsername"].(string); ok && strings.TrimSpace(u) != "" {
+				return true
+			}
+		}
+	}
+	convDir := filepath.Join(home, ".gemini", convSub, "conversations")
+	if entries, err := os.ReadDir(convDir); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".pb") {
+				return true
+			}
+		}
+	}
+	return false
+}

@@ -1,6 +1,6 @@
 ﻿; AgyPrism Windows Standard Setup Wizard (Inno Setup 6)
 #ifndef AppVersion
-  #define AppVersion "0.5.1"
+  #define AppVersion "0.5.2"
 #endif
 #ifndef BinPath
   #define BinPath "..\..\target\agyprism-windows-amd64.exe"
@@ -18,6 +18,7 @@ AppUpdatesURL=https://github.com/GaoGeng12138/AgyPrism/releases
 DefaultDirName={localappdata}\Programs\AgyPrism
 DefaultGroupName=AgyPrism
 DisableProgramGroupPage=yes
+UsePreviousTasks=no
 LicenseFile=..\..\LICENSE
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -78,8 +79,8 @@ Name: "metrics"; Description: "试管遥测与模型增强（实体试管上下�
 Name: "fixes"; Description: "缩放快捷键增强（补齐 Ctrl + - / = / 0 界面缩放）"; Types: full custom
 
 [Tasks]
-Name: "patchshortcuts"; Description: "为现有 Antigravity 快捷方式（桌面 / 开始菜单 / 任务栏）自动挂载启动参数（推荐：直开免重启）"; GroupDescription: "启动参数激活方式："
-Name: "autorelaunch"; Description: "开启冷启动自动补齐参数（从右键菜单或命令行打开 Antigravity 时也能自动生效）"; GroupDescription: "启动参数激活方式："
+Name: "patchshortcuts"; Description: "为现有 Antigravity 快捷方式（桌面 / 开始菜单 / 任务栏）自动挂载启动参数（推荐：直开免重启，不中断登录）"; GroupDescription: "启动参数激活方式："
+Name: "autorelaunch"; Description: "开启冷启动自动补齐参数（可选：从命令行无参启动时自动重启补齐）"; GroupDescription: "启动参数激活方式："; Flags: unchecked
 Name: "launcher"; Description: "额外在桌面创建独立的「Antigravity (AgyPrism)」快捷方式"; GroupDescription: "可选快捷方式："; Flags: unchecked
 
 [Files]
@@ -89,7 +90,7 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Run]
 Filename: "{app}\agyprism.exe"; Parameters: "{code:GetInstallArgs}"; StatusMsg: "正在配置插件与启动参数..."; Flags: runhidden waituntilterminated
-Filename: "{app}\agyprism.exe"; Parameters: "activate"; Description: "立即激活主题（若 Antigravity 未带调试参数运行，将自动重启并恢复窗口）"; Flags: postinstall runhidden nowait skipifsilent
+Filename: "{app}\agyprism.exe"; Parameters: "activate"; Description: "立即激活主题（保持普通用户权限运行，不干扰账号登录与 OAuth 回调）"; Flags: postinstall runasoriginaluser runhidden nowait skipifsilent
 
 [UninstallRun]
 Filename: "{app}\agyprism.exe"; Parameters: "uninstall"; RunOnceId: "UninstallAgyPrismPlugin"; Flags: runhidden waituntilterminated
@@ -118,7 +119,9 @@ begin
   if WizardIsTaskSelected('patchshortcuts') then
     Result := Result + ' --patch-shortcuts';
   if WizardIsTaskSelected('autorelaunch') then
-    Result := Result + ' --auto-relaunch';
+    Result := Result + ' --auto-relaunch=true'
+  else
+    Result := Result + ' --auto-relaunch=false';
   if WizardIsTaskSelected('launcher') then
     Result := Result + ' --with-launcher';
 end;

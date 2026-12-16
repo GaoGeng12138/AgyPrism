@@ -125,3 +125,43 @@ func TestMaybeAutoRelaunchAbortsOnGuardWriteFailure(t *testing.T) {
 		t.Fatalf("expected guard write failure log, got %v", logs)
 	}
 }
+
+func TestParseWindowsHostProcFiltersOAuthDeepLinkAndSidecarNode(t *testing.T) {
+	exe := `C:\Program Files\Antigravity\Antigravity.exe`
+
+	if _, ok := cdp.ParseWindowsHostProc(101, exe, `"`+exe+`" "antigravity://oauth-success?code=abc&state=xyz"`, 3, true, true); ok {
+		t.Fatalf("expected OAuth deep-link callback process to be excluded from host procs")
+	}
+	if _, ok := cdp.ParseWindowsHostProc(102, exe, `"`+exe+`" --import=file:///C:/app/sidecar_sdk/register_loader.js C:/plugin/main.mjs`, 3, true, true); ok {
+		t.Fatalf("expected sidecar node helper process to be excluded from host procs")
+	}
+	host, ok := cdp.ParseWindowsHostProc(103, exe, `"`+exe+`" "C:\Workspaces\Project"`, 5, true, true)
+	if !ok || host.Pid != 103 || host.HasCdpFlag {
+		t.Fatalf("expected normal workspace launch to be recognized as unflagged host, got ok=%v host=%+v", ok, host)
+	}
+}
+
+func TestMaybeAutoRelaunchSkipsWhenUnauthenticated(t *testing.T) {
+	spawnCalls := 0
+	var logs []string
+	rc := cdp.NewRelaunchController()
+	rc.GuardFile = filepath.Join(t.TempDir(), "relaunch-guard.json")
+	rc.Supported = func() bool { return true }
+	rc.Now = func() time.Time { return time.Unix(1_700_000_000, 0) }
+	rc.HasActivePort = func(*bundle.Endpoint) bool { return false }
+	rc.ConversationsDir = func(string) string { return "" }
+	rc.CanRelaunch = func(cdp.HostProc) (bool, string) { return false, "unauthenticated-or-oauth-in-progress" }
+	rc.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	rc.Probe = func(string) []cdp.HostProc {
+		return []cdp.HostProc{{Pid: 6060, Channel: "stable", AppPath: "/app/Antigravity", ElapsedSec: 6}}
+	}
+	rc.Spawn = func(cdp.HostProc) error { spawnCalls++; return nil }
+
+	cfg := bundle.ActiveConfig{Enabled: true, AutoRelaunch: true, Channel: "stable"}
+	if rc.MaybeAutoRelaunch(cfg, false, false) || spawnCalls != 0 {
+		t.Fatalf("expected unauthenticated host not to be auto-relaunched, spawns=%d", spawnCalls)
+	}
+	if !strings.Contains(strings.Join(logs, "\n"), "unauthenticated-or-oauth-in-progress") {
+		t.Fatalf("expected unauthenticated skip log, got %v", logs)
+	}
+}

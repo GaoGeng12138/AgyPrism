@@ -595,12 +595,23 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   );
 }
 
+.ag-lm-ctx[data-level="compacted"] .ag-lc-ring {
+  background: conic-gradient(
+    var(--ag-c-cp, var(--success, #10b981)) var(--ag-ctx-p, 0%),
+    color-mix(in srgb, var(--foreground, currentColor) 16%, transparent) 0
+  );
+}
+
 .ag-lm-ctx[data-level="mid"] .ag-lm-v {
   color: var(--warning, #f59e0b) !important;
 }
 
 .ag-lm-ctx[data-level="low"] .ag-lm-v {
   color: var(--error, var(--destructive, #ef4444)) !important;
+}
+
+.ag-lm-ctx[data-level="compacted"] .ag-lm-v {
+  color: var(--ag-c-cp, var(--success, #10b981)) !important;
 }
 
 /* 悬停详情卡：左侧实体玻璃试管 + 右侧遥测与配额双栏布局 */
@@ -658,6 +669,10 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   color: var(--error, var(--destructive, #ef4444));
 }
 
+.ag-vial-pct[data-level="compacted"] {
+  color: var(--ag-c-cp, var(--success, #10b981));
+}
+
 .ag-vial-stage {
   position: relative;
   display: flex;
@@ -705,6 +720,14 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
 
 .ag-vial-tube[data-level="low"] .ag-vial-liquid {
   background: linear-gradient(180deg, color-mix(in srgb, var(--error, #ef4444) 92%, #ffffff 18%), var(--error, #ef4444));
+}
+
+.ag-vial-tube[data-level="compacted"] .ag-vial-liquid {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ag-c-cp, var(--success, #10b981)) 92%, #ffffff 18%),
+    var(--ag-c-cp, var(--success, #10b981))
+  );
 }
 
 .ag-vial-meniscus {

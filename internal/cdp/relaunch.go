@@ -70,10 +70,11 @@ var (
 	// Applied only to the executable prefix of a macOS ps line: ps cannot split the executable from its
 	// arguments, so darwinAppRe's lazy prefix may swallow another program (e.g. agyprism relaunch-host).
 	nonHostExeRe = regexp.MustCompile(`(?i)(?:Helper(?:\s|\.|/)|--type=|--ms-enable-electron-run-as-node|bootstrap-fork|--utility-sub-type=|--node-ipc|--inspect(?:-brk)?=|language_server|agyprism|crashpad)`)
-	// Switches and entry scripts Electron only gives internal child processes; matching whole arguments
-	// avoids filtering out hosts opened on a workspace folder named AgyPrism.
-	nonHostSwitchRe = regexp.MustCompile(`(?i)^--(?:type=|ms-enable-electron-run-as-node|utility-sub-type=|node-ipc|inspect(?:-brk)?=)`)
-	nonHostScriptRe = regexp.MustCompile(`(?i)(?:^|[\\/])bootstrap-fork(?:\.js)?$`)
+	// Switches, entry scripts, and protocol deep-links (e.g. antigravity://oauth-success) used by internal
+	// child/helper/OAuth-callback processes; matching whole arguments avoids filtering out workspaces named AgyPrism.
+	nonHostSwitchRe = regexp.MustCompile(`(?i)^--(?:type=|ms-enable-electron-run-as-node|utility-sub-type=|node-ipc|inspect(?:-brk)?=|import(?:=|$)|eval(?:=|$)|run-relaunch-task|run-guard)`)
+	nonHostScriptRe = regexp.MustCompile(`(?i)(?:(?:^|[\\/])bootstrap-fork(?:\.js)?$|\.(?:mjs|cjs)$|(?:^|[\\/])(?:register_loader|sidecar_sdk|watch|cdp)\.js$)`)
+	nonHostProtoRe  = regexp.MustCompile(`(?i)^antigravity(?:-insiders)?://`)
 	cdpFlagRe       = regexp.MustCompile(`--remote-debugging-port(?:=|\s|$)`)
 	updatedFlagRe   = regexp.MustCompile(`--updated(?:\s|$)`)
 )
@@ -157,13 +158,20 @@ func ParseDarwinHostProcs(stdout string, allowStable, allowInsiders bool) []Host
 
 func hasInternalChildArgs(args []string) bool {
 	for _, a := range args {
-		if strings.HasPrefix(a, "-") {
-			if nonHostSwitchRe.MatchString(a) {
+		trimmed := strings.TrimSpace(a)
+		if trimmed == "" {
+			continue
+		}
+		if trimmed == "-e" || nonHostProtoRe.MatchString(trimmed) {
+			return true
+		}
+		if strings.HasPrefix(trimmed, "-") {
+			if nonHostSwitchRe.MatchString(trimmed) {
 				return true
 			}
 			continue
 		}
-		if nonHostScriptRe.MatchString(a) {
+		if nonHostScriptRe.MatchString(trimmed) {
 			return true
 		}
 	}
@@ -547,6 +555,7 @@ type RelaunchController struct {
 	Probe            func(channelMode string) []HostProc
 	HasActivePort    func(ep *bundle.Endpoint) bool
 	ConversationsDir func(channel string) string
+	CanRelaunch      func(proc HostProc) (bool, string)
 	Spawn            func(proc HostProc) error
 	Logf             func(format string, args ...any)
 }
@@ -647,6 +656,19 @@ func (r *RelaunchController) MaybeAutoRelaunch(cfg bundle.ActiveConfig, safeMode
 					proc.Channel, proc.Pid, proc.ElapsedSec, d.Reason)
 			}
 		case "relaunch":
+			if r.CanRelaunch != nil {
+				if ok, why := r.CanRelaunch(proc); !ok {
+					r.ignored[proc.Pid] = true
+					if why == "" {
+						why = "precheck-blocked"
+					}
+					if r.Logf != nil {
+						r.Logf("[Daemon] Skipped cold-start auto-relaunch for Antigravity (%s, PID %d, uptime %.0fs): %s",
+							proc.Channel, proc.Pid, proc.ElapsedSec, why)
+					}
+					continue
+				}
+			}
 			r.relaunching = true
 			defer func() { r.relaunching = false }()
 			r.ignored[proc.Pid] = true

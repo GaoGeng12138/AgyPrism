@@ -591,9 +591,35 @@ func buildPayload(cid, sig string, st *convState, cfg ReaderConfig, nowMs float6
 	if streamTps > 0 && streamTps <= maxSanityStreamTps {
 		displayTps = streamTps
 	}
-	ctxPct := jsRound(last.Ctx / contextLimit * 100)
+	compactedPending := false
+	if lastCheckpoint != nil {
+		if last.MaxStepIdx >= 0 {
+			compactedPending = float64(lastCheckpoint.idx) > last.MaxStepIdx
+		} else {
+			compactedPending = lastCheckpoint.CpMetaIdx > float64(last.Idx)
+		}
+	}
+	if !compactedPending && len(checkpointIdxs) > 0 && last.MaxStepIdx >= 0 {
+		compactedPending = float64(checkpointIdxs[len(checkpointIdxs)-1]) > last.MaxStepIdx
+	}
+	summaryBytes := 0
+	if lastCheckpoint != nil {
+		summaryBytes = lastCheckpoint.SummaryBytes
+	}
+	compactSummaryKb := 0.0
+	if compactedPending && summaryBytes > 0 {
+		compactSummaryKb = toFixedNum(float64(summaryBytes)/1024, 1)
+	}
+	breakdown, breakdownTotal := buildContextBreakdown(st)
+	effectiveCtx := last.Ctx
+	if compactedPending {
+		effectiveCtx = estimatePostCompactCtx(last.Ctx, summaryBytes, breakdown, st.streamBreakdown)
+	}
+	ctxPct := jsRound(effectiveCtx / contextLimit * 100)
 	ctxClass := "ag-ctx-ok"
-	if ctxPct >= 90 {
+	if compactedPending {
+		ctxClass = "ag-ctx-ok"
+	} else if ctxPct >= 90 {
 		ctxClass = "ag-ctx-crit"
 	} else if ctxPct >= 75 {
 		ctxClass = "ag-ctx-warn"
@@ -607,19 +633,7 @@ func buildPayload(cid, sig string, st *convState, cfg ReaderConfig, nowMs float6
 	if totalPrompt > 0 {
 		sessionCacheRate = toFixed(totalCache/totalPrompt*100, 1)
 	}
-	remainCtx := math.Max(0, contextLimit-last.Ctx)
-	compactedPending := false
-	if lastCheckpoint != nil {
-		if last.MaxStepIdx >= 0 {
-			compactedPending = float64(lastCheckpoint.idx) > last.MaxStepIdx
-		} else {
-			compactedPending = lastCheckpoint.CpMetaIdx > float64(last.Idx)
-		}
-	}
-	compactSummaryKb := 0.0
-	if compactedPending && lastCheckpoint.SummaryBytes > 0 {
-		compactSummaryKb = toFixedNum(float64(lastCheckpoint.SummaryBytes)/1024, 1)
-	}
+	remainCtx := math.Max(0, contextLimit-effectiveCtx)
 	var activeCompact *activeStep
 	for i := range activeRows {
 		if activeRows[i].Type == stepTypeCheckpoint && activeRows[i].Status != stepStatusWaiting {
@@ -771,7 +785,6 @@ func buildPayload(cid, sig string, st *convState, cfg ReaderConfig, nowMs float6
 		statusLevel = "running"
 	}
 	turns := st.buildTurnSummariesCached(valid, monotonic, anyStep, userStepIdxs, userStepMs, manualLim, fallbackLim)
-	breakdown, breakdownTotal := buildContextBreakdown(st)
 	view := BuildView(viewInput{
 		stepStartMs:     historyStepStartMs(st, valid),
 		valid:           valid,
@@ -784,6 +797,7 @@ func buildPayload(cid, sig string, st *convState, cfg ReaderConfig, nowMs float6
 		contextLimit:    contextLimit,
 		limitSrc:        limitSrc,
 		compactedPend:   compactedPending,
+		compactedUsed:   effectiveCtx,
 		compactSummaryK: compactSummaryKb,
 		compactingNow:   compactingNow,
 		cacheMode:       cacheMode,
@@ -817,7 +831,7 @@ func buildPayload(cid, sig string, st *convState, cfg ReaderConfig, nowMs float6
 			TTFT:               toFixedNum(last.TTFT, 2),
 			StreamDur:          toFixedNum(last.Stream, 2),
 			TotDur:             toFixedNum(last.TotDur, 2),
-			Ctx:                last.Ctx,
+			Ctx:                effectiveCtx,
 			InTok:              last.InTok,
 			CacheWrite:         last.CacheWrite,
 			CacheRead:          last.CacheRead,
@@ -848,6 +862,37 @@ func buildPayload(cid, sig string, st *convState, cfg ReaderConfig, nowMs float6
 	}
 	finalizePayloadSig(out, cfg)
 	return out
+}
+
+// estimatePostCompactCtx 在 /compact 完成且尚未发起下一轮模型调用期间，
+// 基于系统固定上下文（sys/tools/mcp/cfg）与压缩摘要字节数预估压缩后的真实占用，避免界面滞留旧百分比。
+func estimatePostCompactCtx(lastCtx float64, summaryBytes int, breakdown []ContextBreakdownGroup, streamBd *rawTokenBreakdown) float64 {
+	if lastCtx <= 0 {
+		return 0
+	}
+	if streamBd != nil && streamBd.Total > 0 && streamBd.Total < lastCtx*0.85 {
+		return math.Round(streamBd.Total)
+	}
+	summaryTok := math.Min(10000, math.Max(3000, math.Round(lastCtx*0.08)))
+	if summaryBytes > 0 {
+		summaryTok = math.Max(2000, math.Round(float64(summaryBytes)/3.2)+1800)
+	}
+	var fixedTok float64
+	for _, g := range breakdown {
+		if g.Key != "msg" && g.Tokens > 0 {
+			fixedTok += g.Tokens
+		}
+	}
+	est := 0.0
+	if fixedTok > 0 {
+		est = fixedTok + summaryTok
+	} else {
+		est = math.Min(lastCtx*0.35, math.Max(16000, summaryTok+20000))
+	}
+	if est <= 0 || est >= lastCtx {
+		return lastCtx
+	}
+	return math.Round(est)
 }
 
 func nonNilTurns(t []TurnSummary) []TurnSummary {

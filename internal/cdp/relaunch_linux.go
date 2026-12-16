@@ -182,6 +182,10 @@ func openLinuxAppWithCdp(appPath string, origArgs []string, workDir string) erro
 	return nil
 }
 
+func LaunchAppWithCdp(appPath string, origArgs []string, workDir string) error {
+	return openLinuxAppWithCdp(appPath, origArgs, workDir)
+}
+
 func ExecuteRelaunchHost(pid int, appPath string) error {
 	return ExecuteRelaunchHostWithArgs(pid, appPath, nil, "")
 }

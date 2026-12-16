@@ -66,6 +66,10 @@ func openDarwinAppWithCdp(appPath string, origArgs []string) error {
 	return nil
 }
 
+func LaunchAppWithCdp(appPath string, origArgs []string, _ string) error {
+	return openDarwinAppWithCdp(appPath, origArgs)
+}
+
 func ExecuteRelaunchHost(pid int, appPath string) error {
 	return ExecuteRelaunchHostWithArgs(pid, appPath, nil, "")
 }

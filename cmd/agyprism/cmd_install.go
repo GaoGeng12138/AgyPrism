@@ -200,6 +200,7 @@ func runInstall(args cliArgs) {
 		fatalf("[ERROR] %v", err)
 	}
 	plugin := pluginDir()
+	_ = installer.DisableConflictingLegacyPlugin(filepath.Dir(plugin))
 	bin := installer.PluginBinary(plugin)
 	hadPriorPlugin := shared.FileExists(filepath.Join(plugin, "plugin.json"))
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
@@ -435,6 +436,10 @@ func runActivate(args cliArgs) {
 	procs := cdp.ProbeHostProcs(chStr)
 	for _, p := range procs {
 		if !p.HasCdpFlag && p.Pid > 0 && p.AppPath != "" {
+			if !installer.HasCompletedHostLogin(p.Channel) {
+				printJSON(os.Stdout, ordered("ok", true, "action", "deferred_until_login", "pid", p.Pid, "appPath", p.AppPath))
+				return
+			}
 			logFile := daemon.SidecarLogFile(targetDir)
 			if err := makeSpawnRelaunch(logFile)(p); err != nil {
 				fatalf("[ERROR] Failed to relaunch Antigravity with debug port: %v", err)
@@ -447,7 +452,7 @@ func runActivate(args cliArgs) {
 	if len(procs) == 0 {
 		exe := installer.FindInstalledAppExe(chStr)
 		if exe != "" {
-			if _, err := shared.SpawnDetachedHidden(exe, "--remote-debugging-port=0"); err != nil {
+			if err := cdp.LaunchAppWithCdp(exe, nil, ""); err != nil {
 				fatalf("[ERROR] Failed to start Antigravity: %v", err)
 			}
 			printJSON(os.Stdout, ordered("ok", true, "action", "launched_with_cdp", "appPath", exe))

@@ -3,11 +3,14 @@
 package cdp
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -19,13 +22,14 @@ import (
 
 const (
 	// ProcessCommandLineInformation (Win8.1+) reads command line with only PROCESS_QUERY_LIMITED_INFORMATION.
-	winProcessCommandLineInfo = 60
-	winStatusSuccess          = 0
-	winStatusInfoLenMismatch  = 0xC0000004
-	winStatusBufferOverflow   = 0x80000005
-	winStatusBufferTooSmall   = 0xC0000023
-	winStillActive            = 259
-	wmClose                   = 0x0010
+	winProcessCommandLineInfo  = 60
+	winStatusSuccess           = 0
+	winStatusInfoLenMismatch   = 0xC0000004
+	winStatusBufferOverflow    = 0x80000005
+	winStatusBufferTooSmall    = 0xC0000023
+	winStillActive             = 259
+	wmClose                    = 0x0010
+	createUnicodeEnvironment   = 0x00000400
 )
 
 var (
@@ -33,9 +37,12 @@ var (
 	procNtQueryInformationProcess = modNtdll.NewProc("NtQueryInformationProcess")
 	modUser32                     = windows.NewLazySystemDLL("user32.dll")
 	procEnumWindows               = modUser32.NewProc("EnumWindows")
+	procGetShellWindow            = modUser32.NewProc("GetShellWindow")
 	procGetWindowThreadProcessId  = modUser32.NewProc("GetWindowThreadProcessId")
 	procIsWindowVisible           = modUser32.NewProc("IsWindowVisible")
 	procPostMessageW              = modUser32.NewProc("PostMessageW")
+	modAdvapi32                   = windows.NewLazySystemDLL("advapi32.dll")
+	procCreateProcessWithTokenW   = modAdvapi32.NewProc("CreateProcessWithTokenW")
 )
 
 type winUnicodeString struct {
@@ -237,14 +244,134 @@ func gracefulCloseWindowsPid(pid int) error {
 	return nil
 }
 
+// isCurrentProcessElevated 判断当前进程是否处于管理员提权（High Integrity）态。
+// 若用户右键“以管理员身份运行”安装包，直接拉起 Antigravity 会导致其运行在管理员上下文，
+// 进而引发用户凭证域不匹配提示重新登录，以及浏览器普通权限无法写入 antigravity:// 单实例命名管道导致登录回调失败。
+func isCurrentProcessElevated() bool {
+	var tok windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY, &tok); err != nil {
+		return false
+	}
+	defer tok.Close()
+	return tok.IsElevated()
+}
+
+func buildUTF16EnvBlock(env []string) []uint16 {
+	var block []uint16
+	for _, entry := range env {
+		if entry == "" || strings.IndexByte(entry, 0) >= 0 {
+			continue
+		}
+		u, err := windows.UTF16FromString(entry)
+		if err != nil {
+			continue
+		}
+		block = append(block, u...)
+	}
+	block = append(block, 0)
+	return block
+}
+
+// startDeElevatedViaShell 借用桌面 Shell (explorer.exe) 的标准用户（Medium Integrity）主令牌启动 GUI 进程，
+// 确保即使外层安装器被管理员提权，Antigravity 也始终以原始普通桌面用户权限运行。
+func startDeElevatedViaShell(appPath string, args []string, env []string, dir string) error {
+	shellHwnd, _, _ := procGetShellWindow.Call()
+	if shellHwnd == 0 {
+		return errors.New("desktop shell window unavailable")
+	}
+	var shellPid uint32
+	_, _, _ = procGetWindowThreadProcessId.Call(shellHwnd, uintptr(unsafe.Pointer(&shellPid)))
+	if shellPid == 0 || int(shellPid) == os.Getpid() {
+		return errors.New("desktop shell pid unavailable")
+	}
+	hProc, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, shellPid)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(hProc)
+
+	var shellTok windows.Token
+	if err := windows.OpenProcessToken(hProc, windows.TOKEN_DUPLICATE, &shellTok); err != nil {
+		return err
+	}
+	defer shellTok.Close()
+
+	var primaryTok windows.Token
+	const tokenAccess = windows.TOKEN_QUERY | windows.TOKEN_DUPLICATE | windows.TOKEN_ASSIGN_PRIMARY |
+		windows.TOKEN_ADJUST_DEFAULT | windows.TOKEN_ADJUST_SESSIONID
+	if err := windows.DuplicateTokenEx(shellTok, tokenAccess, nil, windows.SecurityImpersonation, windows.TokenPrimary, &primaryTok); err != nil {
+		return err
+	}
+	defer primaryTok.Close()
+
+	if primaryTok.IsElevated() {
+		return errors.New("shell token itself is elevated")
+	}
+
+	parts := make([]string, 0, len(args)+1)
+	parts = append(parts, syscall.EscapeArg(appPath))
+	for _, a := range args {
+		parts = append(parts, syscall.EscapeArg(a))
+	}
+	cmdBuf, err := windows.UTF16FromString(strings.Join(parts, " "))
+	if err != nil {
+		return err
+	}
+	appPtr, err := windows.UTF16PtrFromString(appPath)
+	if err != nil {
+		return err
+	}
+	var dirPtr *uint16
+	if dir != "" {
+		dirPtr, _ = windows.UTF16PtrFromString(dir)
+	}
+	envBlock := buildUTF16EnvBlock(env)
+	var si windows.StartupInfo
+	si.Cb = uint32(unsafe.Sizeof(si))
+	var pi windows.ProcessInformation
+
+	r1, _, callErr := procCreateProcessWithTokenW.Call(
+		uintptr(primaryTok),
+		0,
+		uintptr(unsafe.Pointer(appPtr)),
+		uintptr(unsafe.Pointer(&cmdBuf[0])),
+		uintptr(createUnicodeEnvironment|windows.CREATE_NEW_PROCESS_GROUP),
+		uintptr(unsafe.Pointer(&envBlock[0])),
+		uintptr(unsafe.Pointer(dirPtr)),
+		uintptr(unsafe.Pointer(&si)),
+		uintptr(unsafe.Pointer(&pi)),
+	)
+	if r1 == 0 {
+		if callErr != nil && callErr != syscall.Errno(0) {
+			return callErr
+		}
+		return errors.New("CreateProcessWithTokenW failed")
+	}
+	_ = windows.CloseHandle(pi.Thread)
+	_ = windows.CloseHandle(pi.Process)
+	return nil
+}
+
 func openWindowsAppWithCdp(appPath string, origArgs []string, workDir string) error {
-	cmd := exec.Command(appPath, RelaunchArgs(origArgs)...)
-	cmd.Env = SanitizeRelaunchEnv(os.Environ())
+	launchArgs := RelaunchArgs(origArgs)
+	sanitizedEnv := SanitizeRelaunchEnv(os.Environ())
+	dir := strings.TrimSpace(workDir)
+	if dir == "" || !shared.FileExists(dir) {
+		dir = filepath.Dir(appPath)
+	}
+	if isCurrentProcessElevated() {
+		if err := startDeElevatedViaShell(appPath, launchArgs, sanitizedEnv, dir); err == nil {
+			return nil
+		}
+	}
+	cmd := exec.Command(appPath, launchArgs...)
+	cmd.Env = sanitizedEnv
+	// GUI 应用绝不传入 HideWindow / CREATE_NO_WINDOW，确保主窗口正常前台显示
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.DETACHED_PROCESS,
 	}
-	if workDir != "" && shared.FileExists(workDir) {
-		cmd.Dir = workDir
+	if dir != "" && shared.FileExists(dir) {
+		cmd.Dir = dir
 	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("relaunch %s failed: %w", appPath, err)
@@ -253,16 +380,83 @@ func openWindowsAppWithCdp(appPath string, origArgs []string, workDir string) er
 	return nil
 }
 
+// LaunchAppWithCdp 以普通桌面用户权限直接启动带 --remote-debugging-port=0 的 Antigravity GUI 进程。
+func LaunchAppWithCdp(appPath string, origArgs []string, workDir string) error {
+	return openWindowsAppWithCdp(appPath, origArgs, workDir)
+}
+
+// temporarilyDisableRunInBackground 在优雅发送 WM_CLOSE 前临时关闭 app_storage.json 中的 runInBackground，
+// 防止 Antigravity 将关闭信号处理为最小化到系统托盘而不退出；待旧进程退出后立即原样恢复。
+func temporarilyDisableRunInBackground(appPath string) func() {
+	appData := strings.TrimSpace(os.Getenv("APPDATA"))
+	if appData == "" {
+		return func() {}
+	}
+	folder := "Antigravity"
+	if strings.Contains(strings.ToLower(appPath), "insiders") {
+		folder = "Antigravity - Insiders"
+	}
+	storagePath := filepath.Join(appData, folder, "app_storage.json")
+	raw, err := os.ReadFile(storagePath)
+	if err != nil || !bytes.Contains(raw, []byte(`"runInBackground"`)) {
+		return func() {}
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return func() {}
+	}
+	valRaw, ok := doc["runInBackground"]
+	if !ok {
+		return func() {}
+	}
+	var enabled bool
+	if err := json.Unmarshal(valRaw, &enabled); err != nil || !enabled {
+		return func() {}
+	}
+	doc["runInBackground"] = json.RawMessage("false")
+	updated, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return func() {}
+	}
+	if err := os.WriteFile(storagePath, updated, 0o600); err != nil {
+		return func() {}
+	}
+	restored := false
+	return func() {
+		if restored {
+			return
+		}
+		restored = true
+		curRaw, err := os.ReadFile(storagePath)
+		if err != nil {
+			return
+		}
+		var curDoc map[string]json.RawMessage
+		if err := json.Unmarshal(curRaw, &curDoc); err != nil {
+			return
+		}
+		curDoc["runInBackground"] = json.RawMessage("true")
+		if out, err := json.MarshalIndent(curDoc, "", "  "); err == nil {
+			_ = os.WriteFile(storagePath, out, 0o600)
+		}
+	}
+}
+
 func ExecuteRelaunchHost(pid int, appPath string) error {
 	return ExecuteRelaunchHostWithArgs(pid, appPath, nil, "")
 }
 
 func ExecuteRelaunchHostWithArgs(pid int, appPath string, origArgs []string, workDir string) error {
+	restoreBg := temporarilyDisableRunInBackground(appPath)
+	defer restoreBg()
 	return executeRelaunchHostWith(pid, appPath, relaunchHostOps{
-		verifyPid:    verifyWindowsHostPid,
-		terminate:    gracefulCloseWindowsPid,
-		isAlive:      isWindowsPidAlive,
-		openApp:      func(path string) error { return openWindowsAppWithCdp(path, origArgs, workDir) },
+		verifyPid: verifyWindowsHostPid,
+		terminate: gracefulCloseWindowsPid,
+		isAlive:   isWindowsPidAlive,
+		openApp: func(path string) error {
+			restoreBg()
+			return openWindowsAppWithCdp(path, origArgs, workDir)
+		},
 		sleep:        time.Sleep,
 		exitTimeout:  GracefulExitTimeout,
 		pollInterval: GracefulPollInterval,

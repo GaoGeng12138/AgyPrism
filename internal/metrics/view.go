@@ -207,6 +207,7 @@ type viewInput struct {
 	contextLimit    float64
 	limitSrc        string
 	compactedPend   bool
+	compactedUsed   float64
 	compactSummaryK float64
 	compactingNow   bool
 	cacheMode       string
@@ -286,6 +287,9 @@ func BuildView(in viewInput) *View {
 
 	limit := in.contextLimit
 	used := lastG.Ctx
+	if in.compactedPend && in.compactedUsed > 0 && in.compactedUsed < used {
+		used = in.compactedUsed
+	}
 	pct := pctOf(used, limit)
 	level := "ok"
 	switch {

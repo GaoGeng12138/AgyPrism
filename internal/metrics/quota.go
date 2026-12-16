@@ -26,6 +26,31 @@ type QuotaSnapshot struct {
 
 const quotaRefreshInterval = 30 * time.Second
 
+// IsAuthenticated 检查宿主 LanguageServer 当前是否已完成账号登录。
+// 当用户处于未登录引导页或正在浏览器中执行 Google OAuth 回调时返回 false，避免自动重拉杀掉本地 OAuth 回调监听端口。
+func (c *LSClient) IsAuthenticated(ctx context.Context) bool {
+	if c == nil {
+		return false
+	}
+	var resp struct {
+		UserStatus struct {
+			Name                   string `json:"name"`
+			Email                  string `json:"email"`
+			CascadeModelConfigData struct {
+				ClientModelConfigs []struct {
+					Label string `json:"label"`
+				} `json:"clientModelConfigs"`
+			} `json:"cascadeModelConfigData"`
+		} `json:"userStatus"`
+	}
+	if err := c.call(ctx, "GetUserStatus", struct{}{}, &resp); err != nil {
+		return false
+	}
+	return strings.TrimSpace(resp.UserStatus.Email) != "" ||
+		strings.TrimSpace(resp.UserStatus.Name) != "" ||
+		len(resp.UserStatus.CascadeModelConfigData.ClientModelConfigs) > 0
+}
+
 // GetModelQuotas 调用 LanguageServerService/GetUserStatus 获取各模型的剩余额度信息
 func (c *LSClient) GetModelQuotas(ctx context.Context) ([]ModelQuota, error) {
 	if c == nil {

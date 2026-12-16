@@ -523,17 +523,17 @@
     const ctxNoteHtml =
       ctx.compacting || ctx.compacted
         ? '<div class="ag-dk-cquiet"><span class="is-cp">' +
-          tmEsc(ctx.compacting ? '正在压缩上下文…' : '已压缩，下一次调用后刷新') +
+          tmEsc(ctx.compacting ? '正在压缩上下文…' : '已压缩（当前为预估占用，下次对话后精确校准）') +
           '</span></div>'
         : '';
     return (
       '<div class="ag-dk-chero">' +
       '<div class="ag-dk-chead">' +
       '<span class="ag-dk-t">' +
-      (ctx.compacted ? '上下文' : '上下文已用') +
+      (ctx.compacted ? '上下文（预估）' : '上下文已用') +
       '</span>' +
       (ctx.compacted
-        ? '<div class="ag-dk-cpct is-cp">已压缩</div>'
+        ? '<div class="ag-dk-cpct is-cp">已压缩 · ' + tmUnitHtml(tmFmtPct(ctx.pct)) + '</div>'
         : '<div class="ag-dk-cpct">' + tmUnitHtml(tmFmtPct(ctx.pct)) + '</div>') +
       '</div>' +
       '<div class="ag-dk-cratio" data-ag-tip="ctx-limit"><b>' +

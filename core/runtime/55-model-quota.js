@@ -418,16 +418,19 @@
       if (!m || typeof m !== 'object') return null;
       const stats = m.stats || {};
       const vCtx = m.view && m.view.ctx ? m.view.ctx : {};
+      const status = m.status || {};
       const used = Number(vCtx.used ?? stats.ctx ?? 0);
       const limit = Number(vCtx.limit ?? stats.contextLimit ?? 0);
       let pct = Number(vCtx.pct ?? stats.ctxPct);
       if (!Number.isFinite(pct) && limit > 0) pct = (used / limit) * 100;
       if (!Number.isFinite(pct)) return null;
       pct = Math.max(0, Math.min(100, Math.round(pct)));
-      const level = pct >= 90 ? 'low' : pct >= 75 ? 'mid' : 'high';
+      // 识别正在压缩或已完成压缩待首轮校准状态，实时切换为压缩态并刷新预估占比
+      const compactingNow = Boolean(vCtx.compacting || stats.compactingNow || status.pendingKind === 'compact');
+      const compacted = !compactingNow && Boolean(vCtx.compacted || vCtx.level === 'compacted' || stats.compactedPending);
+      const level = compactingNow || compacted ? 'compacted' : pct >= 90 ? 'low' : pct >= 75 ? 'mid' : 'high';
       const cid = String(m.cid || m.cascadeId || 'default');
-      const compactingNow = Boolean(stats.compactingNow);
-      return { used, limit: limit > 0 ? limit : 256000, pct, level, cid, compactingNow };
+      return { used, limit: limit > 0 ? limit : 256000, pct, level, cid, compactingNow, compacted };
     }
 
     function triggerCompactCommand() {
@@ -492,10 +495,10 @@
         removeCompactToast();
         return;
       }
-      if (ctx.pct < 85) {
+      if (ctx.pct < 85 || ctx.compacted) {
         delete dismissedCompactByCid[ctx.cid];
       }
-      if (ctx.pct < COMPACT_THRESHOLD_PCT || ctx.compactingNow || dismissedCompactByCid[ctx.cid]) {
+      if (ctx.pct < COMPACT_THRESHOLD_PCT || ctx.compactingNow || ctx.compacted || dismissedCompactByCid[ctx.cid]) {
         removeCompactToast();
         return;
       }
@@ -573,10 +576,12 @@
       const t2 = fmtCompactTok(ctx.limit * 0.5);
       const t1 = fmtCompactTok(ctx.limit * 0.25);
       const fillH = Math.max(ctx.pct > 0 ? 6 : 0, Math.min(100, ctx.pct));
+      const vialKey = ctx.compactingNow ? '压缩中' : ctx.compacted ? '已压缩' : 'CTX';
+      const vialUsedPrefix = ctx.compacted ? '≈' : '';
 
       const html = `
         <div class="ag-vial-hd">
-          <span class="ag-vial-k">CTX</span>
+          <span class="ag-vial-k">${vialKey}</span>
           <span class="ag-vial-pct" data-level="${ctx.level}">${ctx.pct}%</span>
         </div>
         <div class="ag-vial-stage">
@@ -593,7 +598,7 @@
             <span style="bottom:25%">${t1}</span>
           </div>
         </div>
-        <div class="ag-vial-foot">${fmtCompactTok(ctx.used)} / ${fmtCompactTok(ctx.limit)}</div>`;
+        <div class="ag-vial-foot">${vialUsedPrefix}${fmtCompactTok(ctx.used)} / ${fmtCompactTok(ctx.limit)}</div>`;
 
       if (vialCol.__agHtml !== html) {
         vialCol.__agHtml = html;
@@ -708,16 +713,21 @@
             pill.appendChild(cEl);
           }
 
+          const pillLabel = ctx.compactingNow ? '压缩中…' : ctx.compacted ? `已压缩 ${ctx.pct}%` : `${ctx.pct}%`;
           const html =
             '<span class="ag-lm-sep" aria-hidden="true"></span>' +
             `<span class="ag-lc-ring" style="--ag-ctx-p:${ctx.pct}%" aria-hidden="true"></span>` +
-            `<span class="ag-lm-v">${ctx.pct}%</span>`;
+            `<span class="ag-lm-v">${pillLabel}</span>`;
           if (cEl.__agHtml !== html) {
             cEl.__agHtml = html;
             cEl.innerHTML = html;
           }
           cEl.setAttribute('data-level', ctx.level);
-          cEl.title = `上下文占用 ${ctx.pct}%（${fmtCompactTok(ctx.used)} / ${fmtCompactTok(ctx.limit)}）`;
+          cEl.title = ctx.compactingNow
+            ? '正在压缩会话上下文…'
+            : ctx.compacted
+              ? `上下文已压缩，当前预估占用 ${ctx.pct}%（约 ${fmtCompactTok(ctx.used)} / ${fmtCompactTok(ctx.limit)}，下次对话后精确校准）`
+              : `上下文占用 ${ctx.pct}%（${fmtCompactTok(ctx.used)} / ${fmtCompactTok(ctx.limit)}）`;
         }
       }
       renderTooltipQuotaCard();
