@@ -1,0 +1,198 @@
+/* CSS-First Dual-Tone Alpha Mask Icon Engine (Chromium 133+ @scope + CSS Nesting, zero DOM child mutation)
+   Gated on html[data-ag-icon-pack="on"] (set by 20-theme-sync.js only after Slot 3 mounts --ag-ico-* masks). */
+
+@scope (html[data-ag-icon-pack="on"]:not([data-ag-native-theme="active"]) :is(.bg-sidebar, aside, header, #antigravity\.agentSidePanelInputBox)) to (
+  [role="dialog"], [role="alertdialog"], [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper],
+  [data-testid="model-selector-panel"],
+  [data-markdown-root], .prose, .markdown, [data-testid="user-message-content"],
+  [data-lexical-editor="true"], .monaco-editor, .monaco-diff-editor, .xterm,
+  [role="menu"], [role="listbox"], [role="option"], [role="menuitem"],
+  [data-popover-popup], [data-menu-popup], [data-select-popup], [data-hover-card-popup],
+  [data-radix-menu-content], [data-radix-popover-content],
+  .bg-popover, .agy-overlay, .agy-fastpick, .quick-input-widget, [class*="bottom-full"],
+  [data-ag-icon-ignore], [data-ag-scene-bg], [data-ag-probe="1"],
+  #ag-live-metrics-pill, .ag-live-metrics-pill, #ag-live-metrics-tooltip,
+  [data-testid*="tool-call"], [data-testid*="tool-card"], [data-testid*="diff-card"],
+  [data-testid*="file-change"], [data-testid*="review-card"], [data-testid*="diff-viewer"]
+) {
+  /* 1. Map stable Lucide classes & semantic data-ag-icon fallbacks to --ag-icon-mask */
+  svg:is(.lucide-panel-left, .lucide-sidebar-left, [data-ag-icon="sidebar-toggle"]) { --ag-icon-mask: var(--ag-ico-sidebar-toggle); }
+  svg:is(.lucide-panel-right, .lucide-sidebar-right, [data-ag-icon="panel-right"]) { --ag-icon-mask: var(--ag-ico-panel-right); }
+  :scope:is(.bg-sidebar, aside, header) svg.lucide-arrow-left:not([data-testid="conversation-row-sidebar"] *),
+  svg[data-ag-icon="nav-back"] { --ag-icon-mask: var(--ag-ico-nav-back); }
+  :scope:is(.bg-sidebar, aside, header) svg.lucide-arrow-right:not([data-testid="conversation-row-sidebar"] *),
+  svg[data-ag-icon="nav-forward"] { --ag-icon-mask: var(--ag-ico-nav-forward); }
+  svg:is(.lucide-search, [data-ag-icon="search"]):not([data-testid="conversation-row-sidebar"] *) { --ag-icon-mask: var(--ag-ico-search); }
+  svg:is(.lucide-square-pen, .lucide-pen-square, .lucide-message-square-plus, [data-ag-icon="new-chat"]):not([data-testid="conversation-row-sidebar"] *) { --ag-icon-mask: var(--ag-ico-new-chat); }
+  a[href="/automations"] svg:is(.lucide-clock, .lucide-timer, .lucide-alarm-clock, .lucide-workflow),
+  svg[data-ag-icon="automation"] { --ag-icon-mask: var(--ag-ico-automation); }
+  :is(a[href="/skills"], a[href="/customizations"]) svg:is(.lucide-sparkles, .lucide-wand-sparkles, .lucide-puzzle, .lucide-blocks),
+  svg[data-ag-icon="skills"] { --ag-icon-mask: var(--ag-ico-skills); }
+  svg[data-ag-icon="studio"] { --ag-icon-mask: var(--ag-ico-studio); }
+  svg:is(.lucide-folder:not(.lucide-folder-open), .lucide-folder-closed, [data-ag-icon="folder"]):not([data-testid="conversation-row-sidebar"] *) { --ag-icon-mask: var(--ag-ico-folder); }
+  :scope:is(.bg-sidebar, aside) svg:is(.lucide-list-filter, .lucide-filter, .lucide-sliders-horizontal):not([data-testid="conversation-row-sidebar"] *),
+  svg[data-ag-icon="filter"] { --ag-icon-mask: var(--ag-ico-filter); }
+  svg:is(.lucide-pin:not(.lucide-pin-off), [data-ag-icon="pin"]):not([aria-label*="unpin" i] *, [data-ag-orig-aria-label*="unpin" i] *, [aria-label*="取消置顶"] *, [aria-label*="取消固定"] *, [data-ag-orig-aria-label*="取消置顶"] *, [data-ag-orig-aria-label*="取消固定"] *) { --ag-icon-mask: var(--ag-ico-pin); }
+  svg:is(.lucide-settings, .lucide-cog, [data-ag-icon="settings"]):not([data-testid="conversation-row-sidebar"] *) { --ag-icon-mask: var(--ag-ico-settings); }
+  svg:is(.lucide-ellipsis:not(.lucide-ellipsis-vertical), .lucide-more-horizontal:not(.lucide-more-vertical), [data-ag-icon="more"]) { --ag-icon-mask: var(--ag-ico-more); }
+  svg[data-ag-icon="local"] { --ag-icon-mask: var(--ag-ico-local); }
+  :scope:where(#antigravity\.agentSidePanelInputBox)[id] svg:is(.lucide-git-branch, .lucide-git-fork),
+  svg[data-ag-icon="branch"] { --ag-icon-mask: var(--ag-ico-branch); }
+  :scope:where(#antigravity\.agentSidePanelInputBox)[id] svg:is(.lucide-plus, .lucide-paperclip),
+  svg[data-ag-icon="attach"] { --ag-icon-mask: var(--ag-ico-attach); }
+  svg[data-ag-icon="shield"] { --ag-icon-mask: var(--ag-ico-shield); }
+  :scope:where(#antigravity\.agentSidePanelInputBox)[id] svg:is(.lucide-mic, .lucide-microphone),
+  svg[data-ag-icon="mic"] { --ag-icon-mask: var(--ag-ico-mic); }
+  :is(button[data-testid="send-button"], .agy-send-button) svg:not(.opacity-0),
+  svg[data-ag-icon="send"] { --ag-icon-mask: var(--ag-ico-send); }
+  :scope:where(#antigravity\.agentSidePanelInputBox)[id] svg:is(.lucide-circle-stop, .lucide-square-stop),
+  button[data-testid="input-cancel-button"] svg:not(.opacity-0),
+  svg[data-ag-icon="stop"] { --ag-icon-mask: var(--ag-ico-stop); }
+
+  /* 2. Set --ag-icon-fill tone without touching unthemed SVGs (only masked icons read --ag-icon-fill) */
+  :is(
+    svg:is(.lucide-square-pen, .lucide-pen-square, .lucide-message-square-plus, .lucide-pin:not(.lucide-pin-off), [data-ag-icon="new-chat"], [data-ag-icon="automation"], [data-ag-icon="skills"], [data-ag-icon="pin"]),
+    :is(button, a, [role="button"]):is(:hover, :focus-visible, [data-selected="true"], [data-active="true"], [aria-selected="true"], [aria-current="page"]) svg
+  ) {
+    --ag-icon-fill: linear-gradient(135deg, currentColor 18%, var(--ag-icon-accent, currentColor) 100%);
+  }
+
+  svg[data-ag-icon="studio"] {
+    --ag-icon-fill: var(--ag-icon-accent, currentColor);
+  }
+
+  :scope:where(#antigravity\.agentSidePanelInputBox)[id] svg:is(.lucide-circle-stop, .lucide-square-stop),
+  :is(
+    button[data-testid="send-button"] svg,
+    .agy-send-button svg,
+    button[data-testid="input-cancel-button"] svg,
+    svg[data-ag-icon="send"],
+    svg[data-ag-icon="stop"],
+    :is(button, a, [role="button"]):is(:disabled, [aria-disabled="true"], [data-disabled]) svg
+  ) {
+    --ag-icon-fill: currentColor !important;
+  }
+
+  /* 3. Paint dual-tone alpha masks and hide child primitives ONLY on matched themed icons */
+  svg:is(
+    .lucide-panel-left, .lucide-sidebar-left, .lucide-panel-right, .lucide-sidebar-right,
+    .lucide-ellipsis:not(.lucide-ellipsis-vertical), .lucide-more-horizontal:not(.lucide-more-vertical),
+    .lucide-pin:not(.lucide-pin-off),
+    [data-ag-icon="sidebar-toggle"], [data-ag-icon="nav-back"], [data-ag-icon="nav-forward"],
+    [data-ag-icon="search"], [data-ag-icon="new-chat"], [data-ag-icon="automation"],
+    [data-ag-icon="skills"], [data-ag-icon="studio"], [data-ag-icon="folder"],
+    [data-ag-icon="filter"], [data-ag-icon="pin"], [data-ag-icon="settings"],
+    [data-ag-icon="panel-right"], [data-ag-icon="more"], [data-ag-icon="local"],
+    [data-ag-icon="branch"], [data-ag-icon="attach"], [data-ag-icon="shield"],
+    [data-ag-icon="mic"], [data-ag-icon="send"], [data-ag-icon="stop"]
+  ):not(.animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, .lucide-chevron-down, .lucide-chevron-up, .lucide-chevrons-up-down, [data-ag-icon-ignore], [data-ag-icon-ignore] *, [data-ag-scene-bg] *, #ag-live-metrics-pill *, .ag-live-metrics-pill *, [data-testid="voice-live-pill"] *, [aria-label*="unpin" i] *, [data-ag-orig-aria-label*="unpin" i] *, [aria-label*="取消置顶"] *, [aria-label*="取消固定"] *, [data-ag-orig-aria-label*="取消置顶"] *, [data-ag-orig-aria-label*="取消固定"] *),
+  svg:is(.lucide-search, .lucide-square-pen, .lucide-pen-square, .lucide-message-square-plus, .lucide-folder:not(.lucide-folder-open), .lucide-folder-closed, .lucide-settings, .lucide-cog):not([data-testid="conversation-row-sidebar"] *, .animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore], [data-ag-icon-ignore] *, [data-ag-scene-bg] *, #ag-live-metrics-pill *, .ag-live-metrics-pill *),
+  a[href="/automations"] svg:is(.lucide-clock, .lucide-timer, .lucide-alarm-clock, .lucide-workflow):not(.animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore], [data-ag-icon-ignore] *),
+  :is(a[href="/skills"], a[href="/customizations"]) svg:is(.lucide-sparkles, .lucide-wand-sparkles, .lucide-puzzle, .lucide-blocks):not(.animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore], [data-ag-icon-ignore] *),
+  :is(button[data-testid="send-button"], .agy-send-button, button[data-testid="input-cancel-button"]) svg:not(.opacity-0, .animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore]) {
+    -webkit-mask-image: var(--ag-icon-mask) !important;
+    mask-image: var(--ag-icon-mask) !important;
+    -webkit-mask-size: contain !important;
+    mask-size: contain !important;
+    -webkit-mask-repeat: no-repeat !important;
+    mask-repeat: no-repeat !important;
+    -webkit-mask-position: center !important;
+    mask-position: center !important;
+    background: var(--ag-icon-fill, linear-gradient(145deg, currentColor 0%, currentColor 54%, color-mix(in srgb, var(--ag-icon-accent, currentColor) 44%, currentColor) 100%)) !important;
+    fill: none !important;
+    stroke: none !important;
+    overflow: hidden !important;
+
+    & > :is(path, circle, rect, line, polyline, polygon, ellipse, g, use, text) {
+      opacity: 0 !important;
+      visibility: hidden !important;
+    }
+  }
+
+  /* Keep :scope-qualified SVG rules unnested so Blink never wraps :scope inside :is(). */
+  :scope:is(.bg-sidebar, aside, header) svg:is(.lucide-arrow-left, .lucide-arrow-right):not([data-testid="conversation-row-sidebar"] *, .animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore], [data-ag-icon-ignore] *),
+  :scope:is(.bg-sidebar, aside) svg:is(.lucide-list-filter, .lucide-filter, .lucide-sliders-horizontal):not([data-testid="conversation-row-sidebar"] *, .animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore], [data-ag-icon-ignore] *),
+  :scope:where(#antigravity\.agentSidePanelInputBox)[id] svg:is(.lucide-git-branch, .lucide-git-fork, .lucide-plus, .lucide-paperclip, .lucide-mic, .lucide-microphone, .lucide-circle-stop, .lucide-square-stop):not(.animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore], [data-ag-icon-ignore] *, [data-testid="voice-live-pill"] *) {
+    -webkit-mask-image: var(--ag-icon-mask) !important;
+    mask-image: var(--ag-icon-mask) !important;
+    -webkit-mask-size: contain !important;
+    mask-size: contain !important;
+    -webkit-mask-repeat: no-repeat !important;
+    mask-repeat: no-repeat !important;
+    -webkit-mask-position: center !important;
+    mask-position: center !important;
+    background: var(--ag-icon-fill, linear-gradient(145deg, currentColor 0%, currentColor 54%, color-mix(in srgb, var(--ag-icon-accent, currentColor) 44%, currentColor) 100%)) !important;
+    fill: none !important;
+    stroke: none !important;
+    overflow: hidden !important;
+  }
+
+  :scope:is(.bg-sidebar, aside, header) svg:is(.lucide-arrow-left, .lucide-arrow-right):not([data-testid="conversation-row-sidebar"] *, .animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore], [data-ag-icon-ignore] *) > :is(path, circle, rect, line, polyline, polygon, ellipse, g, use, text),
+  :scope:is(.bg-sidebar, aside) svg:is(.lucide-list-filter, .lucide-filter, .lucide-sliders-horizontal):not([data-testid="conversation-row-sidebar"] *, .animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore], [data-ag-icon-ignore] *) > :is(path, circle, rect, line, polyline, polygon, ellipse, g, use, text),
+  :scope:where(#antigravity\.agentSidePanelInputBox)[id] svg:is(.lucide-git-branch, .lucide-git-fork, .lucide-plus, .lucide-paperclip, .lucide-mic, .lucide-microphone, .lucide-circle-stop, .lucide-square-stop):not(.animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore], [data-ag-icon-ignore] *, [data-testid="voice-live-pill"] *) > :is(path, circle, rect, line, polyline, polygon, ellipse, g, use, text) {
+    opacity: 0 !important;
+    visibility: hidden !important;
+  }
+}
+
+/* Explicit data-ag-icon tags outside the 4 primary @scope roots (e.g. nav / side-question composer) */
+html[data-ag-icon-pack="on"]:not([data-ag-native-theme="active"]) {
+  & svg[data-ag-icon="sidebar-toggle"] { --ag-icon-mask: var(--ag-ico-sidebar-toggle); }
+  & svg[data-ag-icon="nav-back"] { --ag-icon-mask: var(--ag-ico-nav-back); }
+  & svg[data-ag-icon="nav-forward"] { --ag-icon-mask: var(--ag-ico-nav-forward); }
+  & svg[data-ag-icon="search"] { --ag-icon-mask: var(--ag-ico-search); }
+  & svg[data-ag-icon="new-chat"] { --ag-icon-mask: var(--ag-ico-new-chat); }
+  & svg[data-ag-icon="automation"] { --ag-icon-mask: var(--ag-ico-automation); }
+  & svg[data-ag-icon="skills"] { --ag-icon-mask: var(--ag-ico-skills); }
+  & svg[data-ag-icon="studio"] { --ag-icon-mask: var(--ag-ico-studio); --ag-icon-fill: var(--ag-icon-accent, currentColor); }
+  & svg[data-ag-icon="folder"] { --ag-icon-mask: var(--ag-ico-folder); }
+  & svg[data-ag-icon="filter"] { --ag-icon-mask: var(--ag-ico-filter); }
+  & svg[data-ag-icon="pin"] { --ag-icon-mask: var(--ag-ico-pin); }
+  & svg[data-ag-icon="settings"] { --ag-icon-mask: var(--ag-ico-settings); }
+  & svg[data-ag-icon="panel-right"] { --ag-icon-mask: var(--ag-ico-panel-right); }
+  & svg[data-ag-icon="more"] { --ag-icon-mask: var(--ag-ico-more); }
+  & svg[data-ag-icon="local"] { --ag-icon-mask: var(--ag-ico-local); }
+  & svg[data-ag-icon="branch"] { --ag-icon-mask: var(--ag-ico-branch); }
+  & svg[data-ag-icon="attach"] { --ag-icon-mask: var(--ag-ico-attach); }
+  & svg[data-ag-icon="shield"] { --ag-icon-mask: var(--ag-ico-shield); }
+  & svg[data-ag-icon="mic"] { --ag-icon-mask: var(--ag-ico-mic); }
+  & svg[data-ag-icon="send"] { --ag-icon-mask: var(--ag-ico-send); }
+  & svg[data-ag-icon="stop"] { --ag-icon-mask: var(--ag-ico-stop); }
+
+  & :is(
+    svg:is([data-ag-icon="new-chat"], [data-ag-icon="automation"], [data-ag-icon="skills"], [data-ag-icon="pin"]),
+    :is(button, a, [role="button"]):is(:hover, :focus-visible, [data-selected="true"], [data-active="true"], [aria-selected="true"], [aria-current="page"]) svg[data-ag-icon]
+  ) {
+    --ag-icon-fill: linear-gradient(135deg, currentColor 18%, var(--ag-icon-accent, currentColor) 100%);
+  }
+
+  & :is(
+    svg[data-ag-icon="send"],
+    svg[data-ag-icon="stop"],
+    :is(button, a, [role="button"]):is(:disabled, [aria-disabled="true"], [data-disabled]) svg[data-ag-icon]
+  ) {
+    --ag-icon-fill: currentColor !important;
+  }
+
+  & svg[data-ag-icon]:not([data-ag-icon="hero-logo"], .animate-spin, .lucide-loader, .lucide-loader-2, .lucide-loader-circle, [data-ag-icon-ignore], [data-ag-icon-ignore] *) {
+    -webkit-mask-image: var(--ag-icon-mask) !important;
+    mask-image: var(--ag-icon-mask) !important;
+    -webkit-mask-size: contain !important;
+    mask-size: contain !important;
+    -webkit-mask-repeat: no-repeat !important;
+    mask-repeat: no-repeat !important;
+    -webkit-mask-position: center !important;
+    mask-position: center !important;
+    background: var(--ag-icon-fill, linear-gradient(145deg, currentColor 0%, currentColor 54%, color-mix(in srgb, var(--ag-icon-accent, currentColor) 44%, currentColor) 100%)) !important;
+    fill: none !important;
+    stroke: none !important;
+    overflow: hidden !important;
+
+    & > :is(path, circle, rect, line, polyline, polygon, ellipse, g, use, text) {
+      opacity: 0 !important;
+      visibility: hidden !important;
+    }
+  }
+
+  & svg[data-ag-icon="hero-logo"] { display: none !important; }
+}

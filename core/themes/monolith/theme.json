@@ -1,0 +1,27 @@
+{
+  "id": "monolith",
+  "name": "印象厚涂",
+  "subtitle": "日光花园 · 七彩夜画橄榄墨",
+  "sceneSubtitle": {
+    "light": "日光花园 · 天窗水洗画布",
+    "dark": "七彩夜画 · 托斯卡纳橄榄墨"
+  },
+  "stageFallback": {
+    "light": "linear-gradient(145deg, #D6F1EA 0%, #FAFDFE 50%, #FBEED9 100%)",
+    "dark": "linear-gradient(145deg, #13221C 0%, #121713 52%, #241928 100%)"
+  },
+  "description": "浅色日光花园与深色浓郁宝石调七彩夜画独立厚涂引擎，配逐像素颜料脊受光浮雕、天窗水洗日光画布与覆盆子玫红点睛、精修托斯卡纳橄榄墨四阶深色画布及矿彩遥测仪表。",
+  "order": 3,
+  "version": "11.2.0",
+  "preview": {
+    "composerSlot": {
+      "top": "0",
+      "left": "9px",
+      "right": "9px",
+      "height": "2px",
+      "borderRadius": "0 0 2px 2px",
+      "background": "var(--sk-crest-bg)",
+      "opacity": "0.92"
+    }
+  }
+}

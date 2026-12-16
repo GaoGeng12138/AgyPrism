@@ -1,0 +1,9 @@
+#!/bin/sh
+# Opt-in: git config core.hooksPath .githooks
+# Runs static hygiene & syntax checks over staged changes.
+if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
+    PY=python3
+else
+    PY=python
+fi
+exec "$PY" "$(git rev-parse --show-toplevel)/dev.py" check --staged

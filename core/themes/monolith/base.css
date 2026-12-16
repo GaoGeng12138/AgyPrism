@@ -1,0 +1,43 @@
+/* 印象厚涂 (Monolith) — Tier 3 Bespoke Impasto Composer Rim & Minimal Atelier Table Divider */
+
+/* Bristle-Brush Impasto Top Rim on Single-Slab Composer (concentric with outer composer radius) */
+html[data-ag-theme="monolith"] :is(:where(#antigravity\.agentSidePanelInputBox)[id], .surface-composer)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--ag-composer-outer-radius, 12px);
+  border-radius: var(--ag-composer-outer-radius, 12px) var(--ag-composer-outer-radius, 12px) 0 0;
+  background-image: var(--ag-composer-crest-strip, var(--ag-composer-crest-bg));
+  background-size: 100% 5px;
+  background-position: top center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  z-index: 2;
+}
+
+html[data-ag-theme="monolith"] :where(#antigravity\.agentSidePanelInputBox)[id] .surface-composer::before {
+  content: none !important;
+}
+
+@scope (html[data-ag-theme="monolith"] :where(#antigravity\.agentSidePanelInputBox)[id], html[data-ag-theme="monolith"] .surface-composer) to (
+  [role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"],
+  [data-select-popup], [data-menu-popup], [data-popover-popup],
+  [data-hover-card-popup], [data-tooltip-popup], [data-floating-ui-portal],
+  [data-radix-popper-content-wrapper],
+  .bg-popover, .agy-overlay, .bottom-full, [class*="bottom-full"], [data-lexical-editor="true"]
+) {
+  :scope > div:first-child:not(.surface-composer, .surface-composer-card, .bg-card, .surface-glass, :empty, .opacity-0, [aria-hidden="true"], [hidden], [class*="bottom-full"], [class*="absolute"], [class*="fixed"]) {
+    padding-top: 9px !important;
+  }
+}
+
+/* Minimal Atelier Markdown editorial table header divider */
+@scope (html[data-ag-theme="monolith"] [data-markdown-root], html[data-ag-theme="monolith"] .prose, html[data-ag-theme="monolith"] .markdown) to (.monaco-editor, .xterm, [role="dialog"]) {
+  :scope :is(thead th, .md-table-frame thead th) {
+    border-bottom: 1px solid var(--ag-table-rule-strong);
+    font-size: 0.8em;
+    color: var(--muted-foreground);
+  }
+}

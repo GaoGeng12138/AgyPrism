@@ -1,0 +1,27 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ag-dk-bg, var(--background, #FAFAFB));
+  color: var(--ag-tt-ink, var(--foreground, #111318));
+}
+
+html[data-ag-theme-mode="dark"],
+html[data-ag-theme-mode="dark"] body,
+html:not([data-ag-theme-mode="light"]) body.dark {
+  background: var(--ag-dk-bg, var(--background, #1C1C1D));
+  color: var(--ag-tt-ink, var(--foreground, #F2F3F5));
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button:focus-visible {
+  outline: none;
+  background-color: var(--ag-focus-bg, var(--ag-tt-accent-bg));
+}

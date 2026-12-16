@@ -1,0 +1,157 @@
+:root {
+  --ag-chat-font-size: 15px;
+  --ag-menu-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.10);
+}
+
+/* Gate all font overrides so native theme yield & MODULES.theme === false never hijack host typography.
+   Use :where() on :not([data-ag-native-theme="active"]) so Slot 2 theme weight overrides always win cleanly. */
+html[data-ag-theme]:where(:not([data-ag-native-theme="active"])),
+html[data-ag-theme]:where(:not([data-ag-native-theme="active"])) body,
+html[data-ag-theme]:where(:not([data-ag-native-theme="active"])) body[data-agy-theme],
+html[data-ag-theme]:where(:not([data-ag-native-theme="active"])) body[data-agy-font],
+html[data-ag-theme]:where(:not([data-ag-native-theme="active"])) body[data-agy-font="google-sans"],
+html[data-ag-theme]:where(:not([data-ag-native-theme="active"])) body[data-agy-font="inter"] {
+  --vscode-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif !important;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif !important;
+  --default-font-family: var(--font-sans) !important;
+  --font-mono: 'SF Mono', 'Fira Code', Menlo, Monaco, ui-monospace, SFMono-Regular, 'PingFang SC', Consolas, monospace !important;
+  --editor-font-family: var(--font-mono) !important;
+  --default-mono-font-family: var(--font-mono) !important;
+  --font-weight-light: 300 !important;
+  --font-weight-normal: 400 !important;
+  --font-weight-medium: 500 !important;
+  --font-weight-semibold: 600 !important;
+  --font-weight-bold: 700 !important;
+  --font-weight-black: 900 !important;
+  --agy-gsf-h1-wght: 600 !important;
+  --agy-gsf-h3-wght: 600 !important;
+  --agy-gsf-bold-wght: 600 !important;
+  --agy-gsf-italic: italic !important;
+  --agy-gsf-slnt: 0 !important;
+}
+
+html[data-ag-theme]:not([data-ag-native-theme="active"]) {
+  font-family: var(--font-sans) !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  & body,
+  & body[data-agy-font],
+  & body[data-agy-font="google-sans"] {
+    font-family: var(--font-sans) !important;
+    font-weight: 400;
+    font-variation-settings: normal !important;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    color: var(--foreground) !important;
+  }
+
+  & body[data-agy-font] :where(.font-sans, h1, h2, h3, h4, h5, h6, b, strong, i, em, .italic) {
+    --agy-gsf-bold-wght: 600 !important;
+    font-variation-settings: normal !important;
+  }
+
+  & body[data-agy-font] :where(i, em, .italic):not(.codicon, .google-symbols) {
+    font-style: italic !important;
+  }
+
+  & :is(button, select, nav, header, aside):not(.codicon, .google-symbols, .font-mono) {
+    font-family: var(--font-sans) !important;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  & [data-markdown-root],
+  & [data-testid="user-message-content"],
+  & .agy-user-bubble,
+  & .select-text:not(.codicon, .google-symbols, .font-mono, code, pre),
+  & .prose,
+  & .markdown,
+  & article,
+  & div[contenteditable="true"],
+  & textarea:not(.font-mono, .codicon, .google-symbols, .monaco-editor textarea),
+  & [data-lexical-editor="true"] ~ p.pointer-events-none,
+  & :is([data-markdown-root], .select-text, .prose, .markdown, article) :is(p, li, blockquote, td, th):where(:not(.codicon, .google-symbols, .font-mono)) {
+    font-family: var(--font-sans) !important;
+    letter-spacing: 0.005em;
+  }
+
+  & :is([data-markdown-root], .select-text, .prose, .markdown) :is(p, li, blockquote) {
+    line-height: 1.65;
+  }
+
+  & code,
+  & pre,
+  & kbd,
+  & samp,
+  & .font-mono,
+  & .monaco-editor,
+  & .xterm,
+  & .group\/file-title:not(.codicon, .google-symbols),
+  & .group\/file-title :is(span, a, div, p):not(.codicon, .google-symbols),
+  & .file-title:not(.codicon, .google-symbols),
+  & .file-path:not(.codicon, .google-symbols),
+  & [data-path]:not(.codicon, .google-symbols),
+  & [data-file-path]:not(.codicon, .google-symbols) {
+    font-family: var(--font-mono) !important;
+  }
+
+  & .md-code-surface > :first-child:not(:only-child) {
+    font-family: var(--font-sans) !important;
+  }
+
+  & #antigravity\.agentSidePanelInputBox [data-lexical-editor="true"],
+  & #antigravity\.agentSidePanelInputBox [data-lexical-editor="true"] span[data-lexical-text="true"] {
+    font-weight: 400;
+    letter-spacing: normal;
+  }
+
+  & :is(
+    [role="menu"],
+    [role="menuitem"],
+    [role="listbox"],
+    [role="option"],
+    [role="tooltip"],
+    [data-select-popup],
+    [data-menu-popup],
+    [data-popover-popup],
+    [data-hover-card-popup],
+    [data-tooltip-popup],
+    [data-base-ui-portal],
+    [data-floating-ui-portal],
+    [data-testid="model-selector-panel"],
+    [data-testid="title-menu-bar"],
+    [data-testid="title-menu-bar-item"],
+    [data-testid="title-menu-bar-option"],
+    .compact-tooltip,
+    .agy-overlay,
+    .agy-overlay-item,
+    [data-radix-menu-content],
+    [data-radix-popover-content],
+    [data-radix-popper-content-wrapper],
+    [role="dialog"],
+    [role="alertdialog"]
+  ):not(.codicon, .google-symbols, .font-mono) {
+    font-family: var(--font-sans) !important;
+  }
+}
+
+@scope (html[data-ag-theme]:not([data-ag-native-theme="active"]) [data-lexical-editor="true"]) to (code, pre) {
+  :scope,
+  :is(p, span, div):not(.font-mono, .codicon, .google-symbols) {
+    font-family: var(--font-sans) !important;
+    letter-spacing: 0.005em;
+  }
+}
+
+html[data-ag-custom-font-size="true"] :is([data-markdown-root], [data-testid="user-message-content"], [data-testid="user-message-content"] .select-text, .agy-user-bubble, .prose, .markdown, .chat-message) {
+  font-size: var(--ag-chat-font-size) !important;
+}
+
+/* Suppress per-element color transitions across the 2-frame theme switch window set by 20-theme-sync.js. */
+html[data-ag-theme-switching],
+html[data-ag-theme-switching] *,
+html[data-ag-theme-switching] *::before,
+html[data-ag-theme-switching] *::after {
+  transition: none !important;
+}

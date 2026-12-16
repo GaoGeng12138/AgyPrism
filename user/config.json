@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "channel": "auto",
+  "theme": "washi",
+  "preset": "light",
+  "dynamicBackground": true,
+  "sceneResolution": "native",
+  "sceneQuality": "high",
+  "telemetryLayout": "compact",
+  "telemetryCacheMode": "session",
+  "autoRelaunch": false,
+  "autoUpdate": false,
+  "contextLimit": "auto",
+  "modules": {
+    "theme": true,
+    "i18n": true,
+    "metrics": true,
+    "zoomShortcuts": true,
+    "customCss": true,
+    "customJs": true
+  },
+  "themeVars": {}
+}

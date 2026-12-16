@@ -1,0 +1,347 @@
+/* Unified Single-Canvas Backdrop (Layer 0) & Pure Transparent Floating Surfaces (Layer 1)
+   - Layer 0: ONE persistent full-window <canvas data-ag-scene-bg="1"> in .agy-inset-shell (z-index: -2).
+     The off-thread 3-stage GPU compositor renders the wallpaper/live scene, 1/4-res GPU Gaussian blur,
+     topbar/sidebar chrome veil, rounded SDF main/side panes, adaptive Plan A/B reading sanctuary,
+     and exact premultiplied alpha=0 punch-outs for any visible native Electron WebContentsView browser hole.
+   - Layer 1: Chrome (.bg-sidebar, topbar) and content panes ([data-main-content-body], [data-side-panel-body])
+     simply stay transparent once data-ag-canvas-stage="ready" — zero duplicate images, zero backdrop-filter, zero JS art-pos.
+   - Layer 2: Dialogs, popovers, menus, Monaco, and Xterm always restore 100% opaque palette surfaces. */
+
+/* ---- Layer 1: Transparent Floating Chrome & Content Panes over Single Live Canvas ---- */
+html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) .agy-inset-shell:not([data-has-browser-hole="true"]) {
+  background-color: var(--shell, var(--sidebar)) !important;
+  background-image: none !important;
+}
+
+/* Browser-hole safe: always keep body and shell transparent over native Electron WebContentsView,
+   even under prefers-reduced-transparency, while Layer 0 punches alpha=0 inside visible holes. */
+html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"],
+html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] :is(.agy-shell, .agy-inset-shell) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+@property --ag-sb-sticky-veil {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+@keyframes ag-sb-sticky-veil {
+  from { --ag-sb-sticky-veil: 0%; }
+  to { --ag-sb-sticky-veil: 86%; }
+}
+
+@media not (prefers-reduced-transparency: reduce) {
+  /* Split browser-hole transparency selectors individually (avoid shared :is() specificity inflation)
+     and exclude all Layer-2 portals, dialogs, popups, editors, terminals, and composer islands. */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] .browser-hole-opaque:not([data-has-browser-hole="true"], [data-browser-hole]:not([data-browser-hole="false"]), [data-main-content-body] *, [data-side-panel-body] *, [role="dialog"], [role="dialog"] *, [role="alertdialog"], [role="alertdialog"] *, [data-base-ui-portal], [data-base-ui-portal] *, [data-floating-ui-portal], [data-floating-ui-portal] *, [data-radix-popper-content-wrapper], [data-radix-popper-content-wrapper] *, [data-testid="model-selector-panel"], [data-testid="model-selector-panel"] *, [data-select-popup], [data-select-popup] *, [data-menu-popup], [data-menu-popup] *, [data-popover-popup], [data-popover-popup] *, [data-hover-card-popup], [data-hover-card-popup] *, [data-tooltip-popup], [data-tooltip-popup] *, [data-radix-menu-content], [data-radix-menu-content] *, [data-radix-popover-content], [data-radix-popover-content] *, [role="menu"], [role="menu"] *, [role="listbox"], [role="listbox"] *, [role="tooltip"], [role="tooltip"] *, .compact-tooltip, .compact-tooltip *, .bg-popover, .bg-popover *, .agy-overlay, .agy-overlay *, .surface-opaque, .surface-opaque *, .agy-fastpick, .agy-fastpick *, .quick-input-widget, .quick-input-widget *, .toast-viewport, .toast-viewport *, .metrics-tooltip, .metrics-tooltip *, .monaco-editor, .monaco-editor *, .xterm, .xterm *, .surface-composer, .surface-composer *, [id="antigravity.agentSidePanelInputBox"], [id="antigravity.agentSidePanelInputBox"] *, .fixed, [style*="position: fixed"], [style*="position:fixed"], .absolute, [style*="position: absolute"], [style*="position:absolute"], .sticky, [style*="position: sticky"], [style*="position:sticky"]),
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] .agy-inset-shell .agy-sheet[data-sheet-inset] .browser-hole-opaque:not([data-has-browser-hole="true"], [data-browser-hole]:not([data-browser-hole="false"]), [data-main-content-body] *, [data-side-panel-body] *, [role="dialog"], [role="dialog"] *, [role="alertdialog"], [role="alertdialog"] *, [data-base-ui-portal], [data-base-ui-portal] *, [data-floating-ui-portal], [data-floating-ui-portal] *, [data-radix-popper-content-wrapper], [data-radix-popper-content-wrapper] *, [data-testid="model-selector-panel"], [data-testid="model-selector-panel"] *, [data-select-popup], [data-select-popup] *, [data-menu-popup], [data-menu-popup] *, [data-popover-popup], [data-popover-popup] *, [data-hover-card-popup], [data-hover-card-popup] *, [data-tooltip-popup], [data-tooltip-popup] *, [data-radix-menu-content], [data-radix-menu-content] *, [data-radix-popover-content], [data-radix-popover-content] *, [role="menu"], [role="menu"] *, [role="listbox"], [role="listbox"] *, [role="tooltip"], [role="tooltip"] *, .compact-tooltip, .compact-tooltip *, .bg-popover, .bg-popover *, .agy-overlay, .agy-overlay *, .surface-opaque, .surface-opaque *, .agy-fastpick, .agy-fastpick *, .quick-input-widget, .quick-input-widget *, .toast-viewport, .toast-viewport *, .metrics-tooltip, .metrics-tooltip *, .monaco-editor, .monaco-editor *, .xterm, .xterm *, .surface-composer, .surface-composer *, [id="antigravity.agentSidePanelInputBox"], [id="antigravity.agentSidePanelInputBox"] *, .fixed, [style*="position: fixed"], [style*="position:fixed"], .absolute, [style*="position: absolute"], [style*="position:absolute"], .sticky, [style*="position: sticky"], [style*="position:sticky"]),
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] .agy-inset-shell .agy-sheet[data-sheet-inset] [data-side-panel-strip]:not([data-has-browser-hole="true"]),
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] .agy-inset-shell .agy-sheet[data-sheet-inset] [data-main-content-header]:not([data-has-browser-hole="true"]),
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] .agy-inset-shell > [data-split-root] > [data-split-sash],
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] [data-split-sash],
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] [data-pane-id]:not([data-has-browser-hole="true"]),
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] [data-split-panes] .agy-sheet[data-sheet-inset] :is([data-tiling-pane], [data-tiling-pane] > [data-pane-id]):not([data-has-browser-hole="true"]),
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] [data-split-panes] .agy-sheet[data-sheet-inset] [data-tiling-pane] > [data-pane-id] > :first-child:not([data-has-browser-hole="true"], [data-browser-hole]:not([data-browser-hole="false"]), [role="dialog"], [role="alertdialog"], [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper], [data-testid="model-selector-panel"], [data-select-popup], [data-menu-popup], [data-popover-popup], [data-hover-card-popup], [data-tooltip-popup], [data-radix-menu-content], [data-radix-popover-content], [role="menu"], [role="listbox"], [role="tooltip"], .compact-tooltip, .bg-popover, .agy-overlay, .surface-opaque, .agy-fastpick, .quick-input-widget, .toast-viewport, .metrics-tooltip, .monaco-editor, .xterm, .surface-composer, [id="antigravity.agentSidePanelInputBox"], .fixed, [style*="position: fixed"], [style*="position:fixed"], .absolute, [style*="position: absolute"], [style*="position:absolute"], .sticky, [style*="position: sticky"], [style*="position:sticky"]),
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] .browser-hole-ancestor[data-has-browser-hole="true"] > :not([data-has-browser-hole="true"], [data-browser-hole]:not([data-browser-hole="false"]), [role="dialog"], [role="alertdialog"], [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper], [data-testid="model-selector-panel"], [data-select-popup], [data-menu-popup], [data-popover-popup], [data-hover-card-popup], [data-tooltip-popup], [data-radix-menu-content], [data-radix-popover-content], [role="menu"], [role="listbox"], [role="tooltip"], .compact-tooltip, .bg-popover, .agy-overlay, .surface-opaque, .agy-fastpick, .quick-input-widget, .toast-viewport, .metrics-tooltip, .monaco-editor, .xterm, .surface-composer, [id="antigravity.agentSidePanelInputBox"], .fixed, [style*="position: fixed"], [style*="position:fixed"], .absolute, [style*="position: absolute"], [style*="position:absolute"], .sticky, [style*="position: sticky"], [style*="position:sticky"]) {
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) body[data-has-browser-hole="true"] .agy-sheet[data-sheet-inset] :is([data-main-content-body], [data-side-panel-body]) {
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    clip-path: none !important;
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) .agy-inset-shell .bg-sidebar:not([data-has-browser-hole="true"], [role="dialog"] .bg-sidebar, [role="alertdialog"] .bg-sidebar, [data-base-ui-portal] .bg-sidebar, [data-floating-ui-portal] .bg-sidebar, [data-main-content-body] .bg-sidebar, [data-side-panel-body] .bg-sidebar, .bg-popover .bg-sidebar, [role="menu"] .bg-sidebar, button, a, [data-selected="true"], [data-active="true"], .sticky, [style*="position: sticky"], [style*="position:sticky"], .fixed, [style*="position: fixed"], [style*="position:fixed"], .absolute, [style*="position: absolute"], [style*="position:absolute"]) {
+    background-color: transparent !important;
+    background-image: none !important;
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) .agy-inset-shell :is(.bg-\[var\(--shell-canvas\)\], [data-testid="window-controls-reserve"]):not([data-has-browser-hole="true"], [role="dialog"] *, [role="alertdialog"] *, [data-base-ui-portal] *, [data-floating-ui-portal] *, [data-main-content-body] *, [data-side-panel-body] *, .bg-popover *, [role="menu"] *) {
+    background-color: transparent !important;
+    background-image: none !important;
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :is([data-main-content-body], [data-side-panel-body]) {
+    background-color: transparent !important;
+    background-image: none !important;
+  }
+
+  /* ---- Universal Translucent Sub-Containers & Borderless Tonal Cards over Wallpaper ---- */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-backdrop-style="off"], [data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :is([data-main-content-body], [data-side-panel-body]):not([data-has-browser-hole="true"]) :is(.bg-background, .bg-content, [class*="bg-background/"]):not([data-has-browser-hole="true"], [role="dialog"], [role="dialog"] *, [role="alertdialog"], [role="alertdialog"] *, [data-base-ui-portal], [data-base-ui-portal] *, [data-floating-ui-portal], [data-floating-ui-portal] *, [data-radix-popper-content-wrapper], [data-radix-popper-content-wrapper] *, [data-testid="model-selector-panel"], [data-testid="model-selector-panel"] *, [data-select-popup], [data-select-popup] *, [data-menu-popup], [data-menu-popup] *, [data-popover-popup], [data-popover-popup] *, [data-hover-card-popup], [data-hover-card-popup] *, [data-tooltip-popup], [data-tooltip-popup] *, [data-radix-menu-content], [data-radix-menu-content] *, [data-radix-popover-content], [data-radix-popover-content] *, [role="menu"], [role="menu"] *, [role="listbox"], [role="listbox"] *, [role="tooltip"], [role="tooltip"] *, .compact-tooltip, .compact-tooltip *, .bg-popover, .bg-popover *, .agy-overlay, .agy-overlay *, .surface-opaque, .surface-opaque *, .agy-fastpick, .agy-fastpick *, .quick-input-widget, .quick-input-widget *, .toast-viewport, .toast-viewport *, .metrics-tooltip, .metrics-tooltip *, .monaco-editor, .monaco-editor *, .xterm, .xterm *, .surface-composer, .surface-composer *, [id="antigravity.agentSidePanelInputBox"], [id="antigravity.agentSidePanelInputBox"] *, .sticky.top-0.bg-background *, button, a, .sticky, [style*="position: sticky"], [style*="position:sticky"], .fixed, [style*="position: fixed"], [style*="position:fixed"], .absolute, [style*="position: absolute"], [style*="position:absolute"]) {
+    background-color: transparent !important;
+  }
+
+  /* Replace host opaque bottom scrim with smooth mask-image feathering so scrolled text melts into Layer 0. */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-backdrop-style="off"], [data-ag-page-type="plugin"], [data-ag-native-theme="active"]) [data-main-content-body]:not([data-has-browser-hole="true"]) [style*="linear-gradient(to top, var(--background)"] {
+    background: none !important;
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-backdrop-style="off"], [data-ag-page-type="plugin"], [data-ag-native-theme="active"]) [data-main-content-body]:not([data-has-browser-hole="true"]) [data-testid="autoscroll-viewport"]:not([style*="mask-image: linear-gradient"]) {
+    mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 48px), transparent 100%) !important;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 48px), transparent 100%) !important;
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-backdrop-style="off"], [data-ag-page-type="plugin"], [data-ag-native-theme="active"]) [data-main-content-body]:not([data-has-browser-hole="true"]) [data-testid="autoscroll-viewport"][style*="mask-image: linear-gradient"] {
+    mask-image: linear-gradient(to bottom, transparent 0px, #000 28px, #000 calc(100% - 48px), transparent 100%) !important;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 28px, #000 calc(100% - 48px), transparent 100%) !important;
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-backdrop-style="off"], [data-ag-page-type="plugin"], [data-ag-native-theme="active"]) [data-main-content-body]:not([data-has-browser-hole="true"]) [data-testid="conversation-row-history"] .agy-row-actions::before {
+    content: none !important;
+    display: none !important;
+    background: transparent !important;
+  }
+
+  /* Sticky headers inside main & side panes: single-pass semi-opaque surface (avoid container-type: scroll-state, which triggers Blink multi-pass recalc storms on sash drag). */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-backdrop-style="off"], [data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :is([data-main-content-body], [data-side-panel-body]):not([data-has-browser-hole="true"]) .sticky.top-0.bg-background:not([role="dialog"] *, [role="alertdialog"] *, [data-base-ui-portal] *, [data-floating-ui-portal] *, [data-radix-popper-content-wrapper] *, [data-testid="model-selector-panel"] *, [data-select-popup] *, [data-menu-popup] *, [data-popover-popup] *, [data-hover-card-popup] *, [data-radix-menu-content] *, [data-radix-popover-content] *, .bg-popover *, [role="menu"] *, [role="listbox"] *, .agy-overlay *, .surface-opaque *, .agy-fastpick *, .quick-input-widget *, .monaco-editor *, .xterm *) {
+    background-color: color-mix(in srgb, var(--background) 86%, transparent) !important;
+    border-bottom-color: transparent !important;
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--background) 92%, var(--foreground) 4%) !important;
+    }
+
+    & > * {
+      background-color: transparent !important;
+      border-bottom-color: transparent !important;
+    }
+  }
+
+  /* Translucent borderless tonal cards over Layer 0 canvas. */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-backdrop-style="off"], [data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :is([data-main-content-body], [data-side-panel-body]):not([data-has-browser-hole="true"]) :is(.bg-card, [class*="bg-card/"]):not(.agy-user-bubble, [data-has-browser-hole="true"], [role="dialog"], [role="dialog"] *, [role="alertdialog"], [role="alertdialog"] *, [data-base-ui-portal], [data-base-ui-portal] *, [data-floating-ui-portal], [data-floating-ui-portal] *, [data-radix-popper-content-wrapper], [data-radix-popper-content-wrapper] *, [data-testid="model-selector-panel"], [data-testid="model-selector-panel"] *, [data-select-popup], [data-select-popup] *, [data-menu-popup], [data-menu-popup] *, [data-popover-popup], [data-popover-popup] *, [data-hover-card-popup], [data-hover-card-popup] *, [data-tooltip-popup], [data-tooltip-popup] *, [data-radix-menu-content], [data-radix-menu-content] *, [data-radix-popover-content], [data-radix-popover-content] *, [role="menu"], [role="menu"] *, [role="listbox"], [role="listbox"] *, [role="tooltip"], [role="tooltip"] *, .compact-tooltip, .compact-tooltip *, .bg-popover, .bg-popover *, .agy-overlay, .agy-overlay *, .surface-opaque, .surface-opaque *, .agy-fastpick, .agy-fastpick *, .quick-input-widget, .quick-input-widget *, .toast-viewport, .toast-viewport *, .metrics-tooltip, .metrics-tooltip *, .monaco-editor, .monaco-editor *, .xterm, .xterm *, .surface-composer, .surface-composer *, [id="antigravity.agentSidePanelInputBox"], [id="antigravity.agentSidePanelInputBox"] *, .sticky, [style*="position: sticky"], [style*="position:sticky"], .fixed, [style*="position: fixed"], [style*="position:fixed"], .absolute, [style*="position: absolute"], [style*="position:absolute"]) {
+    background-color: color-mix(in srgb, var(--foreground) 5%, transparent) !important;
+    border-color: transparent !important;
+    --tw-ring-color: transparent !important;
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-backdrop-style="off"], [data-ag-page-type="plugin"], [data-ag-native-theme="active"]) [data-main-content-body]:not([data-has-browser-hole="true"]) {
+    & [data-testid="changed-files-card-header"] {
+      background-color: color-mix(in srgb, var(--foreground) 5%, transparent) !important;
+      border-color: transparent !important;
+
+      &:hover,
+      &.hover\:bg-muted:hover {
+        background-color: color-mix(in srgb, var(--foreground) 8.5%, transparent) !important;
+      }
+    }
+
+    & [data-testid="changed-files-card"] > div:not([data-testid="changed-files-card-header"]) > div {
+      background-color: color-mix(in srgb, var(--foreground) 3%, transparent) !important;
+      border-color: transparent !important;
+    }
+
+    & [data-testid="changed-files-card-review"] {
+      background-color: color-mix(in srgb, var(--foreground) 7.5%, transparent) !important;
+      border-color: transparent !important;
+
+      &:hover {
+        background-color: color-mix(in srgb, var(--foreground) 12.5%, transparent) !important;
+      }
+    }
+
+    & [data-testid="step-plan"] {
+      background-color: color-mix(in srgb, var(--foreground) 4.5%, transparent) !important;
+      border-color: transparent !important;
+    }
+  }
+
+  /* ---- Harmonized Translucent Chrome & Sidebar Interactive Tokens ---- */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :is(.agy-inset-shell, [data-main-content-body], [data-side-panel-body]) {
+    --secondary: color-mix(in srgb, var(--foreground) 8.5%, transparent);
+    --color-secondary: color-mix(in srgb, var(--foreground) 8.5%, transparent);
+    --muted: color-mix(in srgb, var(--foreground) 5.5%, transparent);
+    --color-muted: color-mix(in srgb, var(--foreground) 5.5%, transparent);
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"][data-ag-theme-mode="dark"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :is(.agy-inset-shell, [data-main-content-body], [data-side-panel-body]),
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-theme-mode="light"], [data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :where(body):is(.dark, .theme-dark) :is(.agy-inset-shell, [data-main-content-body], [data-side-panel-body]) {
+    --secondary: color-mix(in srgb, var(--foreground) 9.5%, transparent);
+    --color-secondary: color-mix(in srgb, var(--foreground) 9.5%, transparent);
+    --muted: color-mix(in srgb, var(--foreground) 6%, transparent);
+    --color-muted: color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+
+  /* Layer 2: Restore 100% solid palette tokens on all floating portals, dialogs, menus, editors, and terminals. */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :is(.agy-inset-shell, .bg-sidebar, [data-main-content-body], [data-side-panel-body]) :is(
+    [role="dialog"], [role="alertdialog"],
+    [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper],
+    [data-testid="model-selector-panel"],
+    [data-select-popup], [data-menu-popup], [data-popover-popup], [data-hover-card-popup], [data-tooltip-popup],
+    [data-radix-menu-content], [data-radix-popover-content],
+    [role="menu"], [role="listbox"], [role="tooltip"], .compact-tooltip, .metrics-tooltip,
+    .bg-popover, .agy-overlay, .surface-opaque, .agy-fastpick, .quick-input-widget,
+    .toast-viewport, [role="status"], [role="alert"],
+    .monaco-editor, .xterm
+  ) {
+    --secondary: var(--ag-solid-secondary, color-mix(in srgb, var(--foreground) 8%, var(--background)));
+    --color-secondary: var(--ag-solid-secondary, color-mix(in srgb, var(--foreground) 8%, var(--background)));
+    --muted: var(--ag-solid-muted, color-mix(in srgb, var(--foreground) 5%, var(--background)));
+    --color-muted: var(--ag-solid-muted, color-mix(in srgb, var(--foreground) 5%, var(--background)));
+  }
+
+  /* When backdrop style = "off", restore solid tokens inside main/side panes as well. */
+  html[data-ag-theme][data-ag-canvas-stage="ready"][data-ag-backdrop-style="off"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :is([data-main-content-body], [data-side-panel-body]) {
+    --secondary: var(--ag-solid-secondary, color-mix(in srgb, var(--foreground) 8%, var(--background)));
+    --color-secondary: var(--ag-solid-secondary, color-mix(in srgb, var(--foreground) 8%, var(--background)));
+    --muted: var(--ag-solid-muted, color-mix(in srgb, var(--foreground) 5%, var(--background)));
+    --color-muted: var(--ag-solid-muted, color-mix(in srgb, var(--foreground) 5%, var(--background)));
+  }
+
+  /* Clear hover action backing on aux tabs over translucent shell. */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) .agy-inset-shell .agy-aux-tab > .agy-hover-actions {
+    background: transparent !important;
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) .bg-sidebar .bg-sidebar:not([role="dialog"] .bg-sidebar, [role="alertdialog"] .bg-sidebar, [data-base-ui-portal] .bg-sidebar, [data-floating-ui-portal] .bg-sidebar, [data-main-content-body] .bg-sidebar, [data-side-panel-body] .bg-sidebar, .bg-popover .bg-sidebar, [role="menu"] .bg-sidebar, button, a, [data-selected="true"], [data-active="true"], .sticky, [style*="position: sticky"], [style*="position:sticky"], .fixed, [style*="position: fixed"], [style*="position:fixed"], .absolute, [style*="position: absolute"], [style*="position:absolute"]),
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) [data-testid="conversation-list-sidebar"] .bg-sidebar:not([role="dialog"] .bg-sidebar, [role="alertdialog"] .bg-sidebar, [data-base-ui-portal] .bg-sidebar, [data-floating-ui-portal] .bg-sidebar, .bg-popover .bg-sidebar, [role="menu"] .bg-sidebar, button, a, [data-selected="true"], [data-active="true"], .sticky, [style*="position: sticky"], [style*="position:sticky"]) {
+    background-color: transparent !important;
+    background-image: none !important;
+  }
+
+  /* Sticky sidebar headers stay transparent at rest (matching lower section headers) and fade in a quiet tinted backing only when scrolled, using scroll() instead of container-type: scroll-state to avoid Blink multi-pass recalc storms on sash drag. */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :is(.agy-inset-shell, .bg-sidebar) .bg-sidebar:is(.sticky, [style*="position: sticky"], [style*="position:sticky"]):not(button, a, [data-selected="true"], [data-active="true"], [data-has-browser-hole="true"], [role="dialog"] .bg-sidebar, [role="alertdialog"] .bg-sidebar, [data-base-ui-portal] .bg-sidebar, [data-floating-ui-portal] .bg-sidebar, [data-main-content-body] .bg-sidebar, [data-side-panel-body] .bg-sidebar, .bg-popover .bg-sidebar, [role="menu"] .bg-sidebar) {
+    background-color: color-mix(in srgb, var(--sidebar) var(--ag-sb-sticky-veil, 0%), transparent) !important;
+    background-image: none !important;
+    border-radius: 6px;
+    animation-name: ag-sb-sticky-veil !important;
+    animation-duration: auto !important;
+    animation-timing-function: linear !important;
+    animation-fill-mode: both !important;
+    animation-timeline: scroll(nearest y) !important;
+    animation-range: 0px 10px !important;
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) .bg-sidebar .bg-sidebar:is(.fixed, [style*="position: fixed"], [style*="position:fixed"], .absolute, [style*="position: absolute"], [style*="position:absolute"]):not(button, a, [data-selected="true"], [data-active="true"], [data-has-browser-hole="true"], [role="dialog"] .bg-sidebar, [role="alertdialog"] .bg-sidebar, [data-base-ui-portal] .bg-sidebar, [data-floating-ui-portal] .bg-sidebar, .bg-popover .bg-sidebar, [role="menu"] .bg-sidebar, [data-testid="conversation-list-sidebar"] *, [style*="translateY"]) {
+    background-color: var(--sidebar) !important;
+    background-image: none !important;
+  }
+
+  /* Harmonized borderless tonal sidebar rows over Layer 0 canvas. */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) .bg-sidebar:not([role="dialog"] .bg-sidebar, [role="alertdialog"] .bg-sidebar, [data-base-ui-portal] .bg-sidebar, [data-floating-ui-portal] .bg-sidebar, [data-main-content-body] .bg-sidebar, [data-side-panel-body] .bg-sidebar, .bg-popover .bg-sidebar, [role="menu"] .bg-sidebar) {
+    --sidebar-muted: color-mix(in srgb, var(--foreground) 5.5%, transparent);
+    --color-sidebar-muted: color-mix(in srgb, var(--foreground) 5.5%, transparent);
+    --sidebar-secondary: color-mix(in srgb, var(--foreground) 11%, transparent);
+    --color-sidebar-secondary: color-mix(in srgb, var(--foreground) 11%, transparent);
+    --ag-sidebar-hover-bg: color-mix(in srgb, var(--foreground) 5.5%, transparent);
+    --ag-sidebar-selected-bg: color-mix(in srgb, var(--foreground) 11%, transparent);
+
+    & :is(
+      [data-testid="conversation-row-sidebar"][data-selected="true"],
+      .agy-sidebar-row[data-selected="true"],
+      .agy-sidebar-raised:not([data-testid="new-conversation-button"]),
+      [data-testid="sidebar-navigation-items"] :is([data-active="true"], [data-selected="true"], [aria-current="page"]):not([data-testid="new-conversation-button"])
+    ) {
+      background-color: color-mix(in srgb, var(--foreground) 11%, transparent) !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+    }
+
+    & [data-testid="new-conversation-button"] {
+      background-color: color-mix(in srgb, var(--foreground) 8%, transparent) !important;
+      border-color: transparent !important;
+      box-shadow: none !important;
+
+      &:hover {
+        background-color: color-mix(in srgb, var(--foreground) 13%, transparent) !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+      }
+    }
+
+    /* Over translucent Layer-0 canvas, solid-color ::before fade strips clash with artwork; clear them and reserve title padding instead. */
+    & :is(.agy-sidebar-row, [data-testid="conversation-row-sidebar"]) :is(.agy-row-actions:not([data-flow-actions="true"]), .agy-row-shortcut-badge)::before,
+    & :is(.agy-sidebar-row, [data-testid="conversation-row-sidebar"])[data-selected="true"] :is(.agy-row-actions:not([data-flow-actions="true"]), .agy-row-shortcut-badge)::before,
+    [data-sidebar-modifier-held="true"] & :is(.agy-sidebar-row, [data-testid="conversation-row-sidebar"]):is(*, [data-selected="true"]) .agy-row-shortcut-badge::before,
+    &[data-sidebar-modifier-held="true"] :is(.agy-sidebar-row, [data-testid="conversation-row-sidebar"]):is(*, [data-selected="true"]) .agy-row-shortcut-badge::before,
+    & [data-sidebar-modifier-held="true"] :is(.agy-sidebar-row, [data-testid="conversation-row-sidebar"]):is(*, [data-selected="true"]) .agy-row-shortcut-badge::before {
+      content: none !important;
+      display: none !important;
+      background: transparent !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    & :is(.agy-sidebar-row, [data-testid="conversation-row-sidebar"]) .agy-row-actions:not([data-flow-actions="true"]) {
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+
+    & [data-testid="conversation-row-sidebar"]:is(:hover, :focus-within) span.truncate {
+      padding-right: 42px !important;
+      box-sizing: border-box !important;
+    }
+
+    [data-sidebar-modifier-held="true"] & [data-testid="conversation-row-sidebar"] span.truncate,
+    &[data-sidebar-modifier-held="true"] [data-testid="conversation-row-sidebar"] span.truncate,
+    & [data-sidebar-modifier-held="true"] [data-testid="conversation-row-sidebar"] span.truncate {
+      padding-right: 28px !important;
+      box-sizing: border-box !important;
+    }
+
+    & .agy-status-overflow {
+      background: var(--ag-sidebar-hover-bg) !important;
+      box-shadow: none !important;
+    }
+  }
+
+  html[data-ag-theme][data-ag-canvas-stage="ready"][data-ag-theme-mode="dark"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) .bg-sidebar:not([role="dialog"] .bg-sidebar, [role="alertdialog"] .bg-sidebar, [data-base-ui-portal] .bg-sidebar, [data-floating-ui-portal] .bg-sidebar, [data-main-content-body] .bg-sidebar, [data-side-panel-body] .bg-sidebar, .bg-popover .bg-sidebar, [role="menu"] .bg-sidebar),
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-theme-mode="light"], [data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :where(body):is(.dark, .theme-dark) .bg-sidebar:not([role="dialog"] .bg-sidebar, [role="alertdialog"] .bg-sidebar, [data-base-ui-portal] .bg-sidebar, [data-floating-ui-portal] .bg-sidebar, [data-main-content-body] .bg-sidebar, [data-side-panel-body] .bg-sidebar, .bg-popover .bg-sidebar, [role="menu"] .bg-sidebar) {
+    --sidebar-muted: color-mix(in srgb, var(--foreground) 6.5%, transparent);
+    --color-sidebar-muted: color-mix(in srgb, var(--foreground) 6.5%, transparent);
+    --sidebar-secondary: color-mix(in srgb, var(--foreground) 13.5%, transparent);
+    --color-sidebar-secondary: color-mix(in srgb, var(--foreground) 13.5%, transparent);
+    --ag-sidebar-hover-bg: color-mix(in srgb, var(--foreground) 6.5%, transparent);
+    --ag-sidebar-selected-bg: color-mix(in srgb, var(--foreground) 13.5%, transparent);
+
+    & :is(
+      [data-testid="conversation-row-sidebar"][data-selected="true"],
+      .agy-sidebar-row[data-selected="true"],
+      .agy-sidebar-raised:not([data-testid="new-conversation-button"]),
+      [data-testid="sidebar-navigation-items"] :is([data-active="true"], [data-selected="true"], [aria-current="page"]):not([data-testid="new-conversation-button"])
+    ) {
+      background-color: color-mix(in srgb, var(--foreground) 13.5%, transparent) !important;
+    }
+
+    & [data-testid="new-conversation-button"] {
+      background-color: color-mix(in srgb, var(--foreground) 10%, transparent) !important;
+
+      &:hover {
+        background-color: color-mix(in srgb, var(--foreground) 15.5%, transparent) !important;
+      }
+    }
+  }
+
+  /* Restore solid sidebar tokens inside popups/dialogs/overlays mounted within .bg-sidebar. */
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) .bg-sidebar :is(
+    [role="dialog"], [role="alertdialog"],
+    [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper],
+    [data-testid="model-selector-panel"],
+    [data-select-popup], [data-menu-popup], [data-popover-popup], [data-hover-card-popup], [data-tooltip-popup],
+    [data-radix-menu-content], [data-radix-popover-content],
+    [role="menu"], [role="listbox"], [role="tooltip"], .compact-tooltip, .metrics-tooltip,
+    .bg-popover, .agy-overlay, .surface-opaque, .agy-fastpick, .quick-input-widget,
+    .toast-viewport, [role="status"], [role="alert"],
+    .monaco-editor, .xterm
+  ) {
+    --sidebar-muted: var(--ag-solid-muted, color-mix(in srgb, var(--foreground) 5%, var(--background)));
+    --color-sidebar-muted: var(--ag-solid-muted, color-mix(in srgb, var(--foreground) 5%, var(--background)));
+    --sidebar-secondary: var(--ag-solid-secondary, color-mix(in srgb, var(--foreground) 8%, var(--background)));
+    --color-sidebar-secondary: var(--ag-solid-secondary, color-mix(in srgb, var(--foreground) 8%, var(--background)));
+    --ag-sidebar-hover-bg: var(--ag-solid-muted, color-mix(in srgb, var(--foreground) 5%, var(--background)));
+    --ag-sidebar-selected-bg: var(--ag-solid-secondary, color-mix(in srgb, var(--foreground) 8%, var(--background)));
+  }
+}
+
+/* Accessibility: honor prefers-reduced-transparency with solid surfaces (sidebar is already solid via 10-theme-skeleton.css). */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-ag-theme][data-ag-canvas-stage="ready"]:not([data-ag-page-type="plugin"], [data-ag-native-theme="active"]) :is([data-main-content-body], [data-side-panel-body]):not([data-has-browser-hole="true"], [data-browser-hole]:not([data-browser-hole="false"])) {
+    background-color: var(--background) !important;
+    background-image: none !important;
+  }
+}

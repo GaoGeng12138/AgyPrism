@@ -1,0 +1,32 @@
+{
+  "id": "washi",
+  "name": "宣墨",
+  "subtitle": "松烟墨块 · 御窑宣纸",
+  "sceneSubtitle": {
+    "light": "穿云水墨 · 御窑宣纸",
+    "dark": "古卷泼墨 · 松烟流金"
+  },
+  "stageFallback": {
+    "light": "linear-gradient(145deg, #F5EFE3 0%, #FAF7F0 52%, #EAE2D1 100%)",
+    "dark": "linear-gradient(145deg, #101013 0%, #17161B 52%, #0D0C0F 100%)"
+  },
+  "description": "四阶明度松烟墨与御窑宣纸无框色块层级；背景层深色为古宣泼墨流金卷轴、斑驳朱栏与雕印朱砂藏书印，浅色为「穿云」水墨山水与迎面缓行的行书诗列；二十一枚双色宋风器物图标与宋瓷矿物遥测仪表。",
+  "order": 1,
+  "version": "9.1.0",
+  "cleanChatLabel": "对话区隐藏诗词",
+  "preview": {
+    "greetingSlot": {
+      "width": "4.5px",
+      "height": "4.5px",
+      "borderRadius": "1px",
+      "background": "var(--sk-accent)"
+    },
+    "composerSlot": {
+      "top": "-11px",
+      "right": "7px",
+      "width": "34px",
+      "height": "13px",
+      "image": "var(--sk-crest-image)"
+    }
+  }
+}

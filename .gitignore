@@ -1,0 +1,22 @@
+# Personal dev environment & zero-config build/release staging
+.dev/
+target/
+.claude/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+
+# Local `go build ./cmd/agyprism` binary at repo root
+/agyprism
+/agyprism.exe
+
+# Local optional secrets & signing certificates
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key

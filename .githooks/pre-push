@@ -1,0 +1,21 @@
+#!/bin/sh
+# Opt-in: git config core.hooksPath .githooks
+# master and dev change only through pull requests; direct pushes are refused here.
+zero=0000000000000000000000000000000000000000
+pushes_code=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    case "$remote_ref" in
+        refs/heads/master | refs/heads/dev)
+            echo "pre-push: $remote_ref changes only through a pull request; push a feature branch and open one." >&2
+            exit 1
+            ;;
+    esac
+    [ "$local_sha" != "$zero" ] && pushes_code=1
+done
+[ "$pushes_code" = 1 ] || exit 0
+if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
+    PY=python3
+else
+    PY=python
+fi
+exec "$PY" "$(git rev-parse --show-toplevel)/dev.py" check

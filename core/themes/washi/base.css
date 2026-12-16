@@ -1,0 +1,110 @@
+/* 宣墨 (Washi) — Tier 3 Bespoke Song Woodblock Craft & Ink-Plum Composer Crest */
+
+/* Pure CSS 108x36 Ink-Plum Crest anchored above the composer top-right edge */
+html[data-ag-theme="washi"] :is(:where(#antigravity\.agentSidePanelInputBox)[id], .surface-composer) {
+  overflow: visible !important;
+}
+
+html[data-ag-theme="washi"] :is(:where(#antigravity\.agentSidePanelInputBox)[id], .surface-composer)::after {
+  content: "";
+  position: absolute;
+  top: -26px;
+  right: -2px;
+  width: 108px;
+  height: 36px;
+  pointer-events: none;
+  z-index: 4;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 108px 36px;
+  background-image: var(--ag-composer-crest-image);
+}
+
+html[data-ag-theme="washi"] :where(#antigravity\.agentSidePanelInputBox)[id] .surface-composer::after,
+html[data-ag-theme="washi"]:is([data-has-browser-hole="true"], [data-ag-has-hole="true"], [data-ag-page-type="plugin"]) :is(:where(#antigravity\.agentSidePanelInputBox)[id], .surface-composer)::after,
+html[data-ag-theme="washi"] body[data-has-browser-hole="true"] :is(:where(#antigravity\.agentSidePanelInputBox)[id], .surface-composer)::after {
+  content: none !important;
+}
+
+/* Carved Vermilion Seal Accent next to Home Greeting */
+html[data-ag-theme="washi"] [data-ag-washi-seal-host="1"]::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 0.56em;
+  vertical-align: 0.14em;
+  border-radius: 1.5px;
+  background-color: var(--ag-accent);
+  pointer-events: none;
+}
+
+/* Song Woodblock Editorial Markdown Craft (ink heading fade, diamond HR & 3-line booktable) */
+@scope (html[data-ag-theme="washi"] [data-markdown-root], html[data-ag-theme="washi"] .prose, html[data-ag-theme="washi"] .markdown) to (.monaco-editor, .xterm, [role="dialog"]) {
+  :scope :is(h1, h2) {
+    line-height: 1.38;
+    border-bottom: none;
+    background-repeat: no-repeat;
+    background-position: left bottom;
+    background-size: 100% 1px;
+  }
+
+  :scope h1 {
+    padding-bottom: 0.44em;
+    margin-bottom: 0.72em;
+    background-image: linear-gradient(90deg, var(--ag-heading-rule) 0%, var(--border) 42%, transparent 100%);
+  }
+
+  :scope h2 {
+    padding-bottom: 0.34em;
+    margin-top: 1.35em;
+    margin-bottom: 0.58em;
+    background-image: linear-gradient(90deg, var(--border) 0%, transparent 88%);
+  }
+
+  :scope h3 {
+    line-height: 1.42;
+    margin-top: 1.15em;
+    margin-bottom: 0.45em;
+  }
+
+  :scope hr {
+    position: relative;
+    margin: 1.6em 0;
+    overflow: visible;
+    background: linear-gradient(90deg, transparent 0%, var(--ag-hr-line) 24%, var(--ag-hr-line) calc(50% - 7px), transparent calc(50% - 7px), transparent calc(50% + 7px), var(--ag-hr-line) calc(50% + 7px), var(--ag-hr-line) 76%, transparent 100%);
+  }
+
+  :scope hr::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4.5px;
+    height: 4.5px;
+    transform: translate(-50%, -50%) rotate(45deg);
+    background-color: var(--ag-hr-line);
+    pointer-events: none;
+  }
+
+  :scope :is(table, .md-table-frame table) {
+    margin: 1em 0;
+    border-top: 1.5px solid var(--ag-table-rule-strong);
+    border-bottom: 1.5px solid var(--ag-table-rule-strong);
+  }
+
+  :scope :is(th, .md-table-frame th) {
+    font-family: var(--ag-font-display) !important;
+    border: none;
+    border-bottom: 1px solid var(--ag-table-rule-strong);
+  }
+
+  :scope :is(td, .md-table-frame td) {
+    border: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  :scope :is(tbody, .md-table-frame tbody) tr:last-child td {
+    border-bottom: none;
+  }
+}

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability / 安全问题
+    url: https://github.com/GaoGeng12138/AgyPrism/security/advisories/new
+    about: Report privately via GitHub Security Advisories, not in a public issue. / 请通过 Security 页签私下报告。

@@ -1,0 +1,1120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/GaoGeng12138/AgyPrism/schemas/palette.schema.json",
+  "title": "AgyPrism Theme Palette (palette.json)",
+  "description": "Single-source-of-truth design tokens, open Host/Dock/Studio adaptation slots, and universal engine traits compiled into CSS for Host, Telemetry Pane, Studio, and Swarm.",
+  "type": "object",
+  "required": [
+    "version",
+    "light",
+    "dark"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference for editor validation."
+    },
+    "version": {
+      "type": "integer",
+      "const": 2,
+      "description": "Theme contract version, independent of the release version."
+    },
+    "typography": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "display": {
+          "type": "string",
+          "description": "Display / editorial font stack (--ag-font-display)."
+        },
+        "numFont": {
+          "type": "string",
+          "description": "Tabular numeric font stack for telemetry (--ag-theme-num-font / --ag-dk-num-font)."
+        },
+        "weightLight": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 900
+        },
+        "weightBold": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 900
+        }
+      }
+    },
+    "radius": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "card": {
+          "type": "string"
+        },
+        "menu": {
+          "type": "string",
+          "description": "Floating menu / popover corner radius (--ag-radius-menu)."
+        },
+        "btn": {
+          "type": "string"
+        },
+        "row": {
+          "type": "string"
+        },
+        "composer": {
+          "type": "string"
+        },
+        "send": {
+          "type": "string"
+        },
+        "bar": {
+          "type": "string"
+        },
+        "pill": {
+          "type": "string"
+        },
+        "studioGallery": {
+          "type": "string",
+          "description": "Studio theme card radius (--ag-studio-radius-gallery)."
+        },
+        "studioSeg": {
+          "type": "string",
+          "description": "Studio segmented control track radius (--ag-studio-radius-seg)."
+        },
+        "studioPill": {
+          "type": "string",
+          "description": "Studio segmented pill button radius (--ag-studio-radius-pill)."
+        }
+      }
+    },
+    "traits": {
+      "type": "object",
+      "description": "Universal theme-wide engine switches.",
+      "additionalProperties": false,
+      "properties": {
+        "borderStyle": {
+          "type": "string",
+          "enum": [
+            "hairline",
+            "borderless"
+          ],
+          "description": "Choose \"borderless\" for pure tonal surface hierarchy without structural borders across Host, Dock, and Studio."
+        }
+      }
+    },
+    "dockStyle": {
+      "type": "object",
+      "description": "Open CSS custom-property slots consumed directly by core/pane/dock.css. Every field accepts arbitrary safe CSS values.",
+      "additionalProperties": false,
+      "properties": {
+        "titleFont": {
+          "type": "string"
+        },
+        "titleSize": {
+          "type": "string"
+        },
+        "titleWeight": {
+          "type": "string"
+        },
+        "titleTracking": {
+          "type": "string"
+        },
+        "titleTransform": {
+          "type": "string"
+        },
+        "titleColor": {
+          "type": "string"
+        },
+        "titleDotSize": {
+          "type": "string",
+          "description": "Non-empty value enables the title leading marker (--ag-dk-title-dot-display: inline-block)."
+        },
+        "titleDotRadius": {
+          "type": "string"
+        },
+        "titleDotColor": {
+          "type": "string"
+        },
+        "titleDotOpacity": {
+          "type": "string"
+        },
+        "numWeight": {
+          "type": "string"
+        },
+        "cpctSize": {
+          "type": "string"
+        },
+        "cpctTracking": {
+          "type": "string"
+        },
+        "dtotTracking": {
+          "type": "string"
+        },
+        "barHeight": {
+          "type": "string"
+        },
+        "barRadius": {
+          "type": "string"
+        },
+        "barSegRadius": {
+          "type": "string"
+        },
+        "barCapRadius": {
+          "type": "string"
+        },
+        "tlbarRadius": {
+          "type": "string"
+        },
+        "tlthumbColor": {
+          "type": "string"
+        },
+        "tlthumbOpacity": {
+          "type": "string"
+        },
+        "legendRadius": {
+          "type": "string"
+        },
+        "fdotSize": {
+          "type": "string"
+        },
+        "hcDotRadius": {
+          "type": "string"
+        },
+        "pillsRadius": {
+          "type": "string"
+        },
+        "pillBtnRadius": {
+          "type": "string"
+        },
+        "pillActiveWeight": {
+          "type": "string"
+        },
+        "badgeRadius": {
+          "type": "string"
+        },
+        "rowRadius": {
+          "type": "string"
+        },
+        "curveWidth": {
+          "type": "string"
+        },
+        "curveOpacity": {
+          "type": "string"
+        },
+        "curveFillOpacity": {
+          "type": "string"
+        },
+        "hoverBorder": {
+          "type": "string"
+        },
+        "hoverRadius": {
+          "type": "string"
+        },
+        "hoverTitleFont": {
+          "type": "string"
+        },
+        "hoverTitleTracking": {
+          "type": "string"
+        },
+        "wfRadius": {
+          "type": "string"
+        }
+      }
+    },
+    "light": {
+      "$ref": "#/$defs/modePalette"
+    },
+    "dark": {
+      "$ref": "#/$defs/modePalette"
+    }
+  },
+  "$defs": {
+    "opaqueHex": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "Opaque 6-digit hex color (#RRGGBB). Validated against WCAG AA >= 4.5:1 contrast rules."
+    },
+    "modePalette": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "surfaces": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "shell": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "background": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "card": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "popover": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "secondary": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "muted": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "sidebarSecondary": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "sidebarMuted": {
+                  "$ref": "#/$defs/opaqueHex"
+                }
+              },
+              "required": [
+                "shell",
+                "background",
+                "card",
+                "popover",
+                "secondary",
+                "muted",
+                "sidebarSecondary",
+                "sidebarMuted"
+              ]
+            },
+            "ink": {
+              "type": "object",
+              "required": [
+                "foreground",
+                "secondary",
+                "muted",
+                "placeholder"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "foreground": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "secondary": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "muted": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "placeholder": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "heading": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "code": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "inlineCode": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "strong": {
+                  "$ref": "#/$defs/opaqueHex"
+                }
+              }
+            },
+            "brand": {
+              "type": "object",
+              "required": [
+                "primary",
+                "primaryForeground",
+                "accent",
+                "accentForeground"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "primary": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "primaryForeground": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "accent": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "accentHover": {
+                  "type": "string"
+                },
+                "accentForeground": {
+                  "$ref": "#/$defs/opaqueHex"
+                },
+                "iconAccent": {
+                  "type": "string"
+                },
+                "link": {
+                  "type": "string"
+                },
+                "linkHover": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "string"
+                },
+                "warning": {
+                  "type": "string"
+                },
+                "success": {
+                  "type": "string"
+                },
+                "selection": {
+                  "type": "string"
+                },
+                "commentSelection": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "surfaces",
+            "ink",
+            "brand"
+          ]
+        },
+        "state": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hover": {
+              "type": "string"
+            },
+            "selected": {
+              "type": "string"
+            },
+            "disabledBg": { "type": "string" },
+            "disabledFg": { "type": "string" },
+            "focus": {
+              "type": "string"
+            }
+          }
+        },
+        "components": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "surfaces": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "sidebarHover": {
+                  "type": "string"
+                },
+                "sidebarSelected": {
+                  "type": "string"
+                },
+                "sidebarRaised": {
+                  "type": "string",
+                  "description": "Raised sidebar action button surface (--ag-sidebar-raised-bg)."
+                },
+                "sidebarRaisedHover": {
+                  "type": "string",
+                  "description": "Raised sidebar action button hover surface (--ag-sidebar-raised-hover-bg)."
+                },
+                "menuBg": {
+                  "type": "string",
+                  "description": "Independent floating menu / popover background (--ag-menu-bg; falls back to surfaces.popover)."
+                },
+                "menuHover": {
+                  "type": "string"
+                },
+                "menuSelected": {
+                  "type": "string",
+                  "description": "Checked / selected floating menu item tonal surface (--ag-menu-selected-bg)."
+                },
+                "tooltipBg": {
+                  "type": "string",
+                  "description": "Compact tooltip surface (--ag-tooltip-bg; falls back to surfaces.menuBg / popover)."
+                },
+                "dialogBg": {
+                  "type": "string",
+                  "description": "Settings / modal dialog canvas background (--ag-dialog-bg; falls back to surfaces.background)."
+                },
+                "dialogSidebar": {
+                  "type": "string",
+                  "description": "Settings / modal dialog left navigation rail (--ag-dialog-sidebar-bg; falls back to surfaces.shell)."
+                },
+                "dialogCard": {
+                  "type": "string",
+                  "description": "Borderless tonal grouped section card inside dialogs (--ag-dialog-card-bg; falls back to surfaces.card)."
+                },
+                "controlBg": {
+                  "type": "string",
+                  "description": "Resting select triggers, inputs, and secondary buttons inside dialogs (--ag-ctrl-bg)."
+                },
+                "controlHoverBg": {
+                  "type": "string",
+                  "description": "Hover surface for select triggers, inputs, and secondary buttons (--ag-ctrl-hover-bg)."
+                },
+                "segTrack": {
+                  "type": "string",
+                  "description": "Recessed tonal track behind segmented control pills (--ag-seg-track-bg)."
+                },
+                "segActiveBg": {
+                  "type": "string",
+                  "description": "Elevated active pill surface inside segmented controls (--ag-seg-active-bg)."
+                },
+                "choiceBg": {
+                  "type": "string",
+                  "description": "Unselected layout / choice card surface (--ag-choice-bg)."
+                },
+                "choiceHoverBg": {
+                  "type": "string",
+                  "description": "Hovered layout / choice card surface (--ag-choice-hover-bg)."
+                },
+                "choiceSelectedBg": {
+                  "type": "string",
+                  "description": "Borderless tonal selected layout / choice card surface (--ag-choice-selected-bg)."
+                },
+                "composer": {
+                  "type": "string"
+                },
+                "composerTop": {
+                  "type": "string"
+                },
+                "composerCtrlHover": {
+                  "type": "string"
+                },
+                "codeBlock": {
+                  "type": "string"
+                },
+                "codeBlockHeader": {
+                  "type": "string",
+                  "description": "Markdown codeblock header strip surface (--ag-codeblock-header-bg)."
+                },
+                "userBubble": {
+                  "type": "string"
+                },
+                "inlineCodeBg": {
+                  "type": "string"
+                },
+                "blockquoteBg": {
+                  "type": "string"
+                },
+                "tableHeadBg": {
+                  "type": "string"
+                },
+                "scrim": {
+                  "type": "string"
+                }
+              }
+            },
+            "borders": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "border": {
+                  "type": "string"
+                },
+                "menu": {
+                  "type": "string"
+                },
+                "focus": {
+                  "type": "string"
+                },
+                "hairline": {
+                  "type": "string"
+                },
+                "hairlineStrong": {
+                  "type": "string"
+                }
+              }
+            },
+            "shadows": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "composer": {
+                  "type": "string"
+                },
+                "composerFocus": {
+                  "type": "string"
+                },
+                "menu": {
+                  "type": "string"
+                },
+                "tooltip": {
+                  "type": "string",
+                  "description": "Compact tooltip ambient shadow (--ag-tooltip-shadow)."
+                },
+                "segActive": {
+                  "type": "string",
+                  "description": "Elevated active segmented pill shadow (--ag-seg-active-shadow)."
+                },
+                "choiceSelected": {
+                  "type": "string",
+                  "description": "Optional ambient tonal elevation shadow for selected choice cards (--ag-choice-selected-shadow)."
+                },
+                "send": {
+                  "type": "string"
+                },
+                "sendHover": {
+                  "type": "string"
+                },
+                "sendActive": {
+                  "type": "string"
+                }
+              }
+            },
+            "controls": {
+              "type": "object",
+              "description": "Open CSS slots for Host send/voice/cancel buttons, scrollbars, and active menu checkmarks.",
+              "additionalProperties": false,
+              "properties": {
+                "sendBg": {
+                  "type": "string"
+                },
+                "sendFg": {
+                  "type": "string"
+                },
+                "sendHoverBg": {
+                  "type": "string"
+                },
+                "sendActiveBg": {
+                  "type": "string"
+                },
+                "sendHoverTransform": {
+                  "type": "string"
+                },
+                "sendActiveTransform": {
+                  "type": "string"
+                },
+                "sendDisabledBg": {
+                  "type": "string"
+                },
+                "sendDisabledFg": {
+                  "type": "string"
+                },
+                "voicePillRadius": {
+                  "type": "string"
+                },
+                "voicePillShadow": {
+                  "type": "string"
+                },
+                "cancelBg": {
+                  "type": "string"
+                },
+                "cancelFg": {
+                  "type": "string"
+                },
+                "cancelHoverBg": {
+                  "type": "string"
+                },
+                "cancelHoverFg": {
+                  "type": "string"
+                },
+                "cancelRadius": {
+                  "type": "string"
+                },
+                "cancelActiveTransform": {
+                  "type": "string"
+                },
+                "scrollbarSize": {
+                  "type": "string"
+                },
+                "scrollbarRadius": {
+                  "type": "string"
+                },
+                "scrollbarThumb": {
+                  "type": "string"
+                },
+                "scrollbarHover": {
+                  "type": "string"
+                },
+                "scrollbarActive": {
+                  "type": "string"
+                },
+                "menuBackdrop": {
+                  "type": "string",
+                  "description": "Optional CSS backdrop-filter applied to floating menus and popovers (--ag-menu-backdrop)."
+                },
+                "menuCheckColor": {
+                  "type": "string"
+                },
+                "segActiveFg": {
+                  "type": "string",
+                  "description": "Foreground color for active segmented pill text (--ag-seg-active-fg)."
+                },
+                "choiceSelectedFg": {
+                  "type": "string",
+                  "description": "Foreground color for selected layout / choice card text (--ag-choice-selected-fg)."
+                },
+                "switchTrackBg": {
+                  "type": "string",
+                  "description": "Unchecked toggle switch track fill (--ag-switch-track-bg)."
+                },
+                "switchThumbBg": {
+                  "type": "string",
+                  "description": "Toggle switch thumb fill (--ag-switch-thumb-bg)."
+                },
+                "switchCheckedBg": {
+                  "type": "string",
+                  "description": "Checked toggle switch track fill (--ag-switch-checked-bg)."
+                },
+                "sliderTrackBg": {
+                  "type": "string",
+                  "description": "Range slider rail background (--ag-slider-track-bg)."
+                },
+                "sliderFillBg": {
+                  "type": "string",
+                  "description": "Range slider active fill color (--ag-slider-fill-bg)."
+                },
+                "focusBg": {
+                  "type": "string",
+                  "description": "Borderless tonal focus fill used instead of outline strokes (--ag-focus-bg)."
+                }
+              }
+            },
+            "markdown": {
+              "type": "object",
+              "description": "Open CSS slots for Host Markdown prose, headings, quotes, code, tables, and home greeting.",
+              "additionalProperties": false,
+              "properties": {
+                "lineHeight": {
+                  "type": "string"
+                },
+                "tracking": {
+                  "type": "string"
+                },
+                "headingFont": {
+                  "type": "string"
+                },
+                "h1Tracking": {
+                  "type": "string"
+                },
+                "h2Tracking": {
+                  "type": "string"
+                },
+                "h3Tracking": {
+                  "type": "string"
+                },
+                "headingRule": {
+                  "type": "string"
+                },
+                "hrLine": {
+                  "type": "string"
+                },
+                "hrBg": {
+                  "type": "string"
+                },
+                "linkUnderline": {
+                  "type": "string"
+                },
+                "linkOffset": {
+                  "type": "string"
+                },
+                "linkDecorationStyle": {
+                  "type": "string",
+                  "description": "CSS text-decoration-style for Markdown links (--ag-md-link-style)."
+                },
+                "markerColor": {
+                  "type": "string"
+                },
+                "quoteRadius": {
+                  "type": "string"
+                },
+                "quotePadding": {
+                  "type": "string"
+                },
+                "quoteFont": {
+                  "type": "string",
+                  "description": "Optional font family for Markdown blockquotes (--ag-md-quote-font)."
+                },
+                "quoteStyle": {
+                  "type": "string",
+                  "description": "Optional font-style for Markdown blockquotes (--ag-md-quote-style)."
+                },
+                "preRadius": {
+                  "type": "string"
+                },
+                "codeRadius": {
+                  "type": "string"
+                },
+                "tableRadius": {
+                  "type": "string"
+                },
+                "tableStripe": {
+                  "type": "string"
+                },
+                "tableRowHover": {
+                  "type": "string"
+                },
+                "tableRuleStrong": {
+                  "type": "string"
+                },
+                "tableHeadWeight": {
+                  "type": "string",
+                  "description": "Font weight for Markdown table header cells (--ag-md-th-weight)."
+                },
+                "tableCellPadding": {
+                  "type": "string",
+                  "description": "Cell padding for Markdown tables (--ag-md-cell-padding)."
+                },
+                "tableHeadTransform": {
+                  "type": "string",
+                  "description": "Text transform for Markdown table header cells (--ag-md-th-transform)."
+                },
+                "tableHeadTracking": {
+                  "type": "string",
+                  "description": "Letter spacing for Markdown table header cells (--ag-md-th-tracking)."
+                },
+                "preShadow": {
+                  "type": "string"
+                },
+                "greetingFont": {
+                  "type": "string"
+                },
+                "greetingWeight": {
+                  "type": "string"
+                },
+                "greetingTracking": {
+                  "type": "string"
+                },
+                "greetingLineHeight": {
+                  "type": "string"
+                },
+                "greetingShadow": {
+                  "type": "string"
+                }
+              }
+            },
+            "telemetry": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "cache": {
+                  "type": "string"
+                },
+                "good": {
+                  "type": "string"
+                },
+                "fresh": {
+                  "type": "string"
+                },
+                "think": {
+                  "type": "string"
+                },
+                "resp": {
+                  "type": "string"
+                },
+                "mcp": {
+                  "type": "string"
+                },
+                "wait": {
+                  "type": "string"
+                },
+                "cp": {
+                  "type": "string"
+                },
+                "curve": {
+                  "type": "string"
+                },
+                "bars": {
+                  "type": "object",
+                  "description": "Optional CSS background-image gradients for stacked telemetry bars.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "cache": {
+                      "type": "string"
+                    },
+                    "fresh": {
+                      "type": "string"
+                    },
+                    "think": {
+                      "type": "string"
+                    },
+                    "resp": {
+                      "type": "string"
+                    },
+                    "mcp": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "dock": {
+              "type": "object",
+              "description": "Per-mode surface colors for the Telemetry Dock and hover tooltip.",
+              "additionalProperties": false,
+              "properties": {
+                "bg": {
+                  "type": "string"
+                },
+                "cardBg": {
+                  "type": "string"
+                },
+                "surfaceDeep": {
+                  "type": "string"
+                },
+                "segTrack": {
+                  "type": "string"
+                },
+                "trackBg": {
+                  "type": "string"
+                },
+                "rowHoverBg": {
+                  "type": "string"
+                },
+                "rowActiveBg": {
+                  "type": "string"
+                },
+                "frowBg": {
+                  "type": "string"
+                },
+                "frowActiveBg": {
+                  "type": "string"
+                },
+                "pillHoverBg": {
+                  "type": "string"
+                },
+                "pillActiveBg": {
+                  "type": "string"
+                },
+                "pillActiveFg": {
+                  "type": "string"
+                },
+                "pillActiveShadow": {
+                  "type": "string"
+                },
+                "ttBg": {
+                  "type": "string",
+                  "description": "Independent background color for telemetry tooltips and dock hover cards (--ag-tt-bg; falls back to surfaces.popover)."
+                },
+                "ttSurface": {
+                  "type": "string"
+                },
+                "ttSurfaceHover": {
+                  "type": "string"
+                },
+                "ttSurfaceActive": {
+                  "type": "string"
+                },
+                "ttTrack": {
+                  "type": "string"
+                }
+              }
+            },
+            "studio": {
+              "type": "object",
+              "description": "Open CSS surface and shadow slots consumed directly by core/studio/*.css.",
+              "additionalProperties": false,
+              "properties": {
+                "appBg": {
+                  "type": "string",
+                  "description": "Studio app root background (--ag-studio-app-bg)."
+                },
+                "topbarBg": {
+                  "type": "string",
+                  "description": "Studio top navigation bar background (--ag-studio-topbar-bg)."
+                },
+                "surface": {
+                  "type": "string"
+                },
+                "elevated": {
+                  "type": "string"
+                },
+                "elevatedHover": {
+                  "type": "string"
+                },
+                "recessed": {
+                  "type": "string"
+                },
+                "segTrack": {
+                  "type": "string"
+                },
+                "pillBg": {
+                  "type": "string"
+                },
+                "pillShadow": {
+                  "type": "string"
+                },
+                "hover": {
+                  "type": "string"
+                },
+                "hoverBlock": {
+                  "type": "string"
+                },
+                "track": {
+                  "type": "string"
+                },
+                "swThumbBg": {
+                  "type": "string",
+                  "description": "Studio toggle switch thumb fill (--ag-studio-sw-thumb-bg)."
+                },
+                "btnBg": {
+                  "type": "string"
+                },
+                "btnHoverBg": {
+                  "type": "string"
+                },
+                "groupShadow": {
+                  "type": "string"
+                },
+                "cardBg": {
+                  "type": "string"
+                },
+                "cardActiveBody": {
+                  "type": "string"
+                },
+                "cardShadow": {
+                  "type": "string"
+                },
+                "cardHoverShadow": {
+                  "type": "string"
+                },
+                "cardActiveShadow": {
+                  "type": "string"
+                },
+                "toastBg": {
+                  "type": "string",
+                  "description": "Studio toast & hint popover background (--ag-studio-toast-bg)."
+                },
+                "toastErrBg": {
+                  "type": "string",
+                  "description": "Studio error toast background (--ag-studio-toast-err-bg)."
+                }
+              }
+            }
+          }
+        },
+        "art": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "wallpaper": {
+              "type": "string",
+              "description": "Optional static full-window wallpaper (CSS gradient or inline url(\"data:image/...\")). Themes with a WebGL2 hook.js leave this omitted."
+            },
+            "backdrop": {
+              "type": "object",
+              "description": "Per-mode default floating surface veil & dual-depth chat sanctuary parameters over the unified wallpaper canvas.",
+              "additionalProperties": false,
+              "properties": {
+                "dynamic": {
+                  "type": "boolean",
+                  "description": "Default live animated rendering toggle for WebGL2 scenes (default true)."
+                },
+                "interactive": {
+                  "type": "boolean",
+                  "description": "Default pointer interaction toggle for WebGL2 scenes (default true)."
+                },
+                "style": {
+                  "type": "string",
+                  "enum": ["off", "soft", "scenic", "immersive"],
+                  "description": "Default chat backdrop reveal style (off = solid, soft = Plan A ambient blur, scenic = Plan B dual-depth sanctuary, immersive = higher reveal)."
+                },
+                "chrome": {
+                  "type": "integer",
+                  "minimum": 20,
+                  "maximum": 98,
+                  "description": "Topbar & upper sidebar veil opacity percentage."
+                },
+                "chromeEnd": {
+                  "type": "integer",
+                  "minimum": 15,
+                  "maximum": 98,
+                  "description": "Lower sidebar veil opacity percentage."
+                },
+                "chromeBlur": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 24,
+                  "description": "Sidebar frost backdrop blur radius in px (default 12; set 0 to disable sidebar frost blur and hide the slider in Studio)."
+                },
+                "chatCore": {
+                  "type": "integer",
+                  "minimum": 80,
+                  "maximum": 100,
+                  "description": "Central chat reading sanctuary veil opacity percentage."
+                },
+                "chatEdge": {
+                  "type": "integer",
+                  "minimum": 20,
+                  "maximum": 98,
+                  "description": "Outer wide-margin chat veil opacity percentage."
+                },
+                "chatFeather": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "Horizontal gradient feather width as a percentage (0-100) of the side margin outside the central chat column."
+                },
+                "ambientBlur": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 40,
+                  "description": "Offscreen ambient wallpaper blur radius in px."
+                },
+                "edgeReveal": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "Plan B crisp/figurative outer reveal strength percentage."
+                },
+                "sidePanel": {
+                  "type": "integer",
+                  "minimum": 65,
+                  "maximum": 100,
+                  "description": "Right auxiliary side panel veil opacity percentage."
+                },
+                "cleanChat": {
+                  "type": "boolean",
+                  "description": "Optional clean-ambient layer default (presence exposes the per-theme clean chat canvas toggle in Studio)."
+                }
+              }
+            },
+            "crest": {
+              "type": "object",
+              "description": "Open composer decorative crest tokens (--ag-composer-crest-bg / --ag-composer-crest-image) and mode-aware Studio preview --sk-crest-bg / --sk-crest-image.",
+              "additionalProperties": false,
+              "properties": {
+                "bg": {
+                  "type": "string"
+                },
+                "image": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "traits": {
+          "type": "object",
+          "description": "Universal per-mode Host engine switches.",
+          "additionalProperties": false,
+          "properties": {
+            "sidebarActionStyle": {
+              "type": "string",
+              "enum": [
+                "fade",
+                "truncate"
+              ],
+              "description": "\"truncate\" removes the opaque hover gradient mask on sidebar actions and reserves right padding instead."
+            }
+          }
+        },
+        "extensions": {
+          "type": "object",
+          "description": "Additional properties reserved for theme artwork.",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "pattern": "^--theme-[A-Za-z0-9_-]+$"
+          }
+        }
+      },
+      "required": [
+        "base"
+      ]
+    }
+  }
+}

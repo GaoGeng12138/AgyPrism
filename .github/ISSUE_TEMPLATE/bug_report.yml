@@ -1,0 +1,42 @@
+name: Bug report / 问题报告
+description: Something does not work as expected. / 某个功能与预期不符。
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: AgyPrism version / 版本
+      description: Output of `agyprism version`.
+      placeholder: 0.4.1
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System / 操作系统
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows (x64)
+        - Windows (arm64)
+        - Linux (x64)
+        - Linux (arm64)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior / 预期与实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Doctor output or logs / 诊断输出或日志
+      description: Paste `agyprism doctor` output (strip personal paths/tokens first). / 可贴出 `agyprism doctor` 输出（请先去除个人路径等隐私信息）。

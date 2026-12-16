@@ -1,0 +1,5 @@
+return {
+  mount() {},
+  update() {},
+  unmount() {}
+};

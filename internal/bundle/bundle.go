@@ -1,0 +1,457 @@
+package bundle
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+
+	"github.com/GaoGeng12138/AgyPrism/internal/shared"
+)
+
+var ModuleKeys = []string{"theme", "i18n", "metrics", "zoomShortcuts", "customCss", "customJs"}
+
+// OptionalModuleKeys are valid runtime-only module toggles preserved by install without exposing them as default toggles.
+var OptionalModuleKeys = []string{"nativeThemeYield", "cdpAutoRelaunch"}
+
+const (
+	LaunchModeAutoRelaunch = "auto-relaunch"
+	LaunchModeLauncher     = "launcher"
+	LaunchModeOff          = "off"
+
+	DefaultAutoRelaunch    = false
+	DefaultSceneResolution = "native"
+	DefaultSceneQuality    = "high"
+)
+
+func NormalizeSceneResolution(raw string) (string, bool) {
+	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case "low", "medium", "high", "native":
+		return strings.TrimSpace(strings.ToLower(raw)), true
+	default:
+		return "", false
+	}
+}
+
+func ResolveSceneResolution(raw string) string {
+	if norm, ok := NormalizeSceneResolution(raw); ok {
+		return norm
+	}
+	return DefaultSceneResolution
+}
+
+func NormalizeSceneQuality(raw string) (string, bool) {
+	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case "low", "medium", "high", "ultra":
+		return strings.TrimSpace(strings.ToLower(raw)), true
+	default:
+		return "", false
+	}
+}
+
+func ResolveSceneQuality(raw string) string {
+	if norm, ok := NormalizeSceneQuality(raw); ok {
+		return norm
+	}
+	return DefaultSceneQuality
+}
+
+// ThemeBackdropOverride stores per-theme user overrides under config.json "themeSettings"[themeId].
+// Omitted fields inherit the active theme's palette.json art.backdrop defaults for the current light/dark mode.
+type ThemeBackdropOverride struct {
+	Dynamic     *bool  `json:"dynamic,omitempty"`
+	Interactive *bool  `json:"interactive,omitempty"`
+	Style       string `json:"style,omitempty"`       // "off" | "soft" | "scenic" | "immersive"
+	Chrome      *int   `json:"chrome,omitempty"`      // [20..98]
+	ChromeBlur  *int   `json:"chromeBlur,omitempty"`  // [0..24]
+	ChatCore    *int   `json:"chatCore,omitempty"`    // [80..100]
+	ChatEdge    *int   `json:"chatEdge,omitempty"`    // [20..98]
+	ChatFeather *int   `json:"chatFeather,omitempty"` // [0..100] % of side margin
+	AmbientBlur *int   `json:"ambientBlur,omitempty"` // [0..40]
+	EdgeReveal  *int   `json:"edgeReveal,omitempty"`  // [0..100]
+	SidePanel   *int   `json:"sidePanel,omitempty"`   // [65..100]
+	CleanChat   *bool  `json:"cleanChat,omitempty"`   // optional clean chat layer toggle
+}
+
+func (o ThemeBackdropOverride) IsEmpty() bool {
+	return o.Dynamic == nil && o.Interactive == nil &&
+		strings.TrimSpace(o.Style) == "" &&
+		o.Chrome == nil && o.ChromeBlur == nil &&
+		o.ChatCore == nil && o.ChatEdge == nil &&
+		o.ChatFeather == nil &&
+		o.AmbientBlur == nil && o.EdgeReveal == nil &&
+		o.SidePanel == nil && o.CleanChat == nil
+}
+
+func ValidateThemeBackdropOverride(o ThemeBackdropOverride) (ThemeBackdropOverride, error) {
+	o.Style = strings.TrimSpace(strings.ToLower(o.Style))
+	if o.Style != "" {
+		switch o.Style {
+		case "off", "soft", "scenic", "immersive":
+		default:
+			return ThemeBackdropOverride{}, fmt.Errorf("invalid backdrop style %q", o.Style)
+		}
+	}
+	checkInt := func(name string, p *int, lo, hi int) error {
+		if p == nil {
+			return nil
+		}
+		if *p < lo || *p > hi {
+			return fmt.Errorf("invalid backdrop %s %d (expected %d..%d)", name, *p, lo, hi)
+		}
+		return nil
+	}
+	if err := checkInt("chrome", o.Chrome, 20, 98); err != nil {
+		return ThemeBackdropOverride{}, err
+	}
+	if err := checkInt("chromeBlur", o.ChromeBlur, 0, 24); err != nil {
+		return ThemeBackdropOverride{}, err
+	}
+	if err := checkInt("chatCore", o.ChatCore, 80, 100); err != nil {
+		return ThemeBackdropOverride{}, err
+	}
+	if err := checkInt("chatEdge", o.ChatEdge, 20, 98); err != nil {
+		return ThemeBackdropOverride{}, err
+	}
+	if err := checkInt("chatFeather", o.ChatFeather, 0, 100); err != nil {
+		return ThemeBackdropOverride{}, err
+	}
+	if err := checkInt("ambientBlur", o.AmbientBlur, 0, 40); err != nil {
+		return ThemeBackdropOverride{}, err
+	}
+	if err := checkInt("edgeReveal", o.EdgeReveal, 0, 100); err != nil {
+		return ThemeBackdropOverride{}, err
+	}
+	if err := checkInt("sidePanel", o.SidePanel, 65, 100); err != nil {
+		return ThemeBackdropOverride{}, err
+	}
+	return o, nil
+}
+
+func MergeThemeBackdropOverride(base, patch ThemeBackdropOverride) ThemeBackdropOverride {
+	out := base
+	copyBool := func(dst **bool, src *bool) {
+		if src != nil {
+			v := *src
+			*dst = &v
+		}
+	}
+	copyBool(&out.Dynamic, patch.Dynamic)
+	copyBool(&out.Interactive, patch.Interactive)
+	if s := strings.TrimSpace(patch.Style); s != "" {
+		out.Style = s
+	}
+	copyInt := func(dst **int, src *int) {
+		if src != nil {
+			v := *src
+			*dst = &v
+		}
+	}
+	copyInt(&out.Chrome, patch.Chrome)
+	copyInt(&out.ChromeBlur, patch.ChromeBlur)
+	copyInt(&out.ChatCore, patch.ChatCore)
+	copyInt(&out.ChatEdge, patch.ChatEdge)
+	copyInt(&out.ChatFeather, patch.ChatFeather)
+	copyInt(&out.AmbientBlur, patch.AmbientBlur)
+	copyInt(&out.EdgeReveal, patch.EdgeReveal)
+	copyInt(&out.SidePanel, patch.SidePanel)
+	copyBool(&out.CleanChat, patch.CleanChat)
+	return out
+}
+
+func ParseThemeSettingsMap(raw any) map[string]ThemeBackdropOverride {
+	out := map[string]ThemeBackdropOverride{}
+	if raw == nil {
+		return out
+	}
+	rawJSON, err := json.Marshal(raw)
+	if err != nil {
+		return out
+	}
+	rawEntries := map[string]json.RawMessage{}
+	if err := json.Unmarshal(rawJSON, &rawEntries); err != nil {
+		return out
+	}
+	for id, entryJSON := range rawEntries {
+		cleanID := strings.TrimSpace(id)
+		if !isValidThemeID(cleanID) {
+			continue
+		}
+		var ov ThemeBackdropOverride
+		if err := json.Unmarshal(entryJSON, &ov); err != nil {
+			continue
+		}
+		valid, err := ValidateThemeBackdropOverride(ov)
+		if err != nil || valid.IsEmpty() {
+			continue
+		}
+		out[cleanID] = valid
+	}
+	return out
+}
+
+func ThemeSettingsEqual(a, b map[string]ThemeBackdropOverride) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	if len(a) == 0 {
+		return true
+	}
+	eqInt := func(x, y *int) bool {
+		if x == nil || y == nil {
+			return x == y
+		}
+		return *x == *y
+	}
+	eqBool := func(x, y *bool) bool {
+		if x == nil || y == nil {
+			return x == y
+		}
+		return *x == *y
+	}
+	for k, va := range a {
+		vb, ok := b[k]
+		if !ok {
+			return false
+		}
+		if !eqBool(va.Dynamic, vb.Dynamic) || !eqBool(va.Interactive, vb.Interactive) ||
+			va.Style != vb.Style ||
+			!eqInt(va.Chrome, vb.Chrome) || !eqInt(va.ChromeBlur, vb.ChromeBlur) ||
+			!eqInt(va.ChatCore, vb.ChatCore) || !eqInt(va.ChatEdge, vb.ChatEdge) ||
+			!eqInt(va.AmbientBlur, vb.AmbientBlur) || !eqInt(va.EdgeReveal, vb.EdgeReveal) ||
+			!eqInt(va.SidePanel, vb.SidePanel) || !eqBool(va.CleanChat, vb.CleanChat) {
+			return false
+		}
+	}
+	return true
+}
+
+func NormalizeLaunchMode(raw string) (string, bool) {
+	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case LaunchModeAutoRelaunch:
+		return LaunchModeAutoRelaunch, true
+	case LaunchModeLauncher:
+		return LaunchModeLauncher, true
+	case LaunchModeOff:
+		return LaunchModeOff, true
+	default:
+		return "", false
+	}
+}
+
+// ResolveAutoRelaunch determines whether sidecar cold-start auto-relaunch is enabled.
+// Precedence: explicit top-level autoRelaunch -> legacy launchMode -> legacy modules.cdpAutoRelaunch -> false.
+func ResolveAutoRelaunch(rawAuto any, hasAuto bool, rawLaunchMode string, modules map[string]any) bool {
+	if hasAuto {
+		return Truthy(rawAuto)
+	}
+	if mode, ok := NormalizeLaunchMode(rawLaunchMode); ok {
+		return mode == LaunchModeAutoRelaunch
+	}
+	if v, ok := modules["cdpAutoRelaunch"]; ok {
+		return Truthy(v)
+	}
+	return DefaultAutoRelaunch
+}
+
+type Endpoint struct {
+	Channel          string `json:"channel"`
+	PortFile         string `json:"portFile"`
+	FallbackPort     int    `json:"fallbackPort"`
+	ChannelInstalled bool   `json:"channelInstalled"`
+}
+
+type CliOpts struct {
+	SafeMode bool
+	RunOnce  bool
+	Disable  bool
+	Channel  string
+	PortFile string
+}
+
+type ActiveConfig struct {
+	Enabled              bool
+	Channel              string
+	Theme                string
+	Preset               string
+	TelemetryLayout      string
+	TelemetryCacheMode   string
+	DynamicBackground    bool
+	SceneResolution      string
+	SceneQuality         string
+	ThemeSettings        map[string]ThemeBackdropOverride
+	AutoRelaunch         bool
+	ContextLimit         any
+	ManualContextLimit   float64
+	FallbackContextLimit float64
+	Modules              map[string]any
+	ThemeVars            map[string]any
+	Selectors            map[string]any
+	AllowedOrigins       []string
+	Endpoints            []Endpoint
+	HasCustomJS          bool
+}
+
+func (c *ActiveConfig) ModuleOn(name string) bool {
+	return Truthy(c.Modules[name])
+}
+
+func Truthy(v any) bool {
+	switch t := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return t
+	case float64:
+		return t != 0 && !math.IsNaN(t)
+	case string:
+		return t != ""
+	default:
+		return true
+	}
+}
+
+func ToNumber(v any) float64 {
+	switch t := v.(type) {
+	case nil:
+		return 0
+	case bool:
+		if t {
+			return 1
+		}
+		return 0
+	case float64:
+		return t
+	case string:
+		s := strings.TrimSpace(t)
+		if s == "" {
+			return 0
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			return math.NaN()
+		}
+		return f
+	default:
+		return math.NaN()
+	}
+}
+
+func strOf(v any) string {
+	switch t := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return t
+	case bool:
+		return strconv.FormatBool(t)
+	case float64:
+		return shared.FormatJSNumber(t)
+	default:
+		b, _ := json.Marshal(t)
+		return string(b)
+	}
+}
+
+type InstallState struct {
+	Version     string            `json:"version"`
+	PrevVersion string            `json:"prevVersion,omitempty"`
+	Features    map[string]bool   `json:"features,omitempty"`
+	ArgvManaged map[string]string `json:"argvManaged"`
+}
+
+func ResolveChannelPaths(channel string, userCfg map[string]any, cli CliOpts) Endpoint {
+	home, _ := os.UserHomeDir()
+	isInsiders := channel == "insiders"
+	appDirName := "Antigravity"
+	dotName := ".antigravity"
+	fallbackPort := 9222
+	if isInsiders {
+		appDirName = "Antigravity - Insiders"
+		dotName = ".antigravity-insiders"
+		fallbackPort = 9223
+	}
+	defaultPortFile := DefaultPortFile(appDirName)
+	dotDir := filepath.Join(home, dotName)
+	if raw, err := os.ReadFile(filepath.Join(dotDir, "argv.json")); err == nil {
+		if p := shared.ExtractJsoncNumberProperty(string(raw), "remote-debugging-port"); p > 0 {
+			fallbackPort = p
+		}
+	}
+	portFile := cli.PortFile
+	if portFile == "" {
+		portFile = strOf(userCfg["portFile"])
+	}
+	if portFile == "" {
+		portFile = defaultPortFile
+	}
+	installed := shared.FileExists(portFile) || shared.FileExists(filepath.Dir(defaultPortFile)) || shared.FileExists(dotDir)
+	if fp := ToNumber(userCfg["fallbackPort"]); fp > 0 {
+		fallbackPort = int(fp)
+	}
+	return Endpoint{
+		Channel:          channel,
+		PortFile:         portFile,
+		FallbackPort:     fallbackPort,
+		ChannelInstalled: installed,
+	}
+}
+
+func DefaultPortFile(appDirName string) string {
+	home, _ := os.UserHomeDir()
+	switch runtime.GOOS {
+	case "darwin":
+		return filepath.Join(home, "Library", "Application Support", appDirName, "DevToolsActivePort")
+	case "windows":
+		appData := os.Getenv("APPDATA")
+		if appData == "" {
+			appData = filepath.Join(home, "AppData", "Roaming")
+		}
+		return filepath.Join(appData, appDirName, "DevToolsActivePort")
+	default:
+		xdg := os.Getenv("XDG_CONFIG_HOME")
+		if xdg == "" {
+			xdg = filepath.Join(home, ".config")
+		}
+		return filepath.Join(xdg, appDirName, "DevToolsActivePort")
+	}
+}
+
+func ResolveActiveChannelEndpoints(mode string, userCfg map[string]any, cli CliOpts) []Endpoint {
+	explicit := cli.PortFile != "" || strOf(userCfg["portFile"]) != ""
+	if explicit {
+		ch := "stable"
+		if mode == "insiders" {
+			ch = "insiders"
+		}
+		return []Endpoint{ResolveChannelPaths(ch, userCfg, cli)}
+	}
+	if mode == "stable" || mode == "insiders" {
+		return []Endpoint{ResolveChannelPaths(mode, userCfg, cli)}
+	}
+	return []Endpoint{ResolveChannelPaths("stable", userCfg, cli), ResolveChannelPaths("insiders", userCfg, cli)}
+}
+
+func NormalizeOverrideDict(raw map[string]any) map[string]string {
+	out := map[string]string{}
+	if raw == nil {
+		return out
+	}
+	src := raw
+	if exact, ok := raw["exact"].(map[string]any); ok {
+		src = exact
+	}
+	for k, v := range src {
+		if strings.HasPrefix(k, "_") {
+			continue
+		}
+		if s, ok := v.(string); ok {
+			out[k] = s
+		}
+	}
+	return out
+}

@@ -1,0 +1,132 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.5.0)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package-zips:
+    name: Build cross-platform packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Resolve version
+        id: meta
+        shell: bash
+        run: |
+          VER=$(grep -E '^var Version = "' assets.go | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              TAG="${GITHUB_REF#refs/tags/}"
+              VER="${TAG#v}"
+            else
+              TAG="v${VER}"
+            fi
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          check-latest: true
+          cache: true
+
+      - name: Build 3 platform universal zips
+        shell: bash
+        run: python3 dev.py package --no-sign --out "$RUNNER_TEMP/release-assets"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-zips
+          path: ${{ runner.temp }}/release-assets/*
+
+  windows-setup:
+    name: Build Windows Setup.exe
+    needs: [package-zips]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          check-latest: true
+          cache: true
+
+      - name: Build agyprism.exe and compile Inno Setup installer
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.package-zips.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path "target" | Out-Null
+          go build -ldflags "-s -w -X github.com/GaoGeng12138/AgyPrism.Version=$ver" -o "target\agyprism-windows-amd64.exe" ./cmd/agyprism
+          # Ensure UTF-8 BOM for Inno Setup Chinese messages
+          $issPath = "tools\windows-installer\AgyPrism.iss"
+          $txt = Get-Content $issPath -Raw -Encoding UTF8
+          [System.IO.File]::WriteAllText((Resolve-Path $issPath), $txt, (New-Object System.Text.UTF8Encoding($true)))
+          iscc "/DAppVersion=$ver" $issPath
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: target/AgyPrism-Setup-*-windows-x64.exe
+
+  publish:
+    name: Publish GitHub Release
+    needs: [package-zips, windows-setup]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-zips
+          path: release-assets
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-installer
+          path: release-assets
+
+      - name: Update SHA256SUMS with Setup.exe
+        shell: bash
+        run: |
+          cd release-assets
+          for f in AgyPrism-Setup-*-windows-x64.exe; do
+            if [ -f "$f" ]; then
+              sha256sum "$f" >> SHA256SUMS
+            fi
+          done
+          cat SHA256SUMS
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.package-zips.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* --title "AgyPrism ${TAG}" --generate-notes
+          fi

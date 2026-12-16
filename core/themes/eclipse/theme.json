@@ -1,0 +1,16 @@
+{
+  "id": "eclipse",
+  "name": "星空",
+  "subtitle": "墨曜深空 · 霞光暮韵",
+  "sceneSubtitle": {
+    "light": "镜湖破晓 · 乌尤尼观星",
+    "dark": "暗蚀深空 · 卡西尼日冕"
+  },
+  "stageFallback": {
+    "light": "linear-gradient(180deg, #7E8DC6 0%, #D8CCE4 48%, #F8E2CE 74%, #9598C4 100%)",
+    "dark": "linear-gradient(145deg, #06070A 0%, #0E1018 58%, #07080C 100%)"
+  },
+  "description": "深色护眼墨曜黑四阶色阶配卡西尼熔金与通透星云侧栏；浅色以无边框纯色块层级承接光学磨砂镜湖侧栏与破晓霞光画布，点缀浅透海玻璃青。",
+  "order": 2,
+  "version": "12.3.0"
+}

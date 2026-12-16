@@ -1,0 +1,429 @@
+/* AgyPrism Studio — Wide Editorial Exhibition Gallery & Control Panel */
+
+:root {
+  --st-bg: var(--ag-studio-bg, var(--background, var(--color-background-primary, #F9FAFB)));
+  --st-app-bg: var(--ag-studio-app-bg, var(--st-bg));
+  --st-topbar-bg: var(--ag-studio-topbar-bg, color-mix(in srgb, var(--st-bg) 90%, transparent));
+  --st-shell: var(--shell, var(--sidebar, var(--color-background-tertiary, var(--color-background-secondary, #EBECEF))));
+  --st-surface: var(--ag-studio-surface, var(--ag-studio-card, var(--card, var(--color-background-secondary, #F1F2F5))));
+  --st-elevated: var(--ag-studio-elevated, var(--popover, var(--ag-composer-card-bg, var(--color-background-primary, #FFFFFF))));
+  --st-elevated-hover: var(--ag-studio-elevated-hover, var(--ag-ctrl-hover-bg, color-mix(in srgb, var(--st-elevated) 92%, var(--st-shell))));
+  --st-recessed: var(--ag-studio-recessed, var(--st-shell));
+  --st-seg-track: var(--ag-studio-seg-track, var(--ag-seg-track-bg, color-mix(in srgb, var(--st-ink) 7.5%, var(--st-surface))));
+  --st-recessed-shadow: inset 0 1px 2px rgba(17, 19, 24, 0.055);
+  --st-pill-bg: var(--ag-studio-pill-bg, var(--st-elevated));
+  --st-pill-shadow: var(--ag-studio-pill-shadow, 0 1.5px 4px rgba(17, 19, 24, 0.085), 0 0.5px 1px rgba(17, 19, 24, 0.05));
+  --st-ink: var(--ag-studio-ink, var(--ag-studio-fg, var(--foreground, var(--color-text-primary, #111318))));
+  --st-ink-2: var(--ag-studio-ink-2, var(--secondary-foreground, var(--color-text-secondary, color-mix(in srgb, var(--st-ink) 80%, transparent))));
+  --st-ink-3: var(--ag-studio-muted, var(--ag-studio-ink-muted, var(--muted-foreground, var(--color-text-tertiary, var(--color-text-secondary, #5A606C)))));
+  --st-border: var(--ag-studio-border, var(--border, var(--color-border-primary, rgba(17, 19, 24, 0.085))));
+  --st-border-strong: var(--ag-studio-border-strong, color-mix(in srgb, var(--st-ink) 16%, transparent));
+  --st-hairline: var(--ag-studio-hairline, var(--border, var(--color-border-secondary, var(--color-border-primary, rgba(17, 19, 24, 0.07)))));
+  --st-accent: var(--ag-studio-accent, var(--ag-accent, var(--primary, #1A6AE8)));
+  --st-accent-fg: var(--ag-studio-accent-fg, var(--primary-foreground, #FFFFFF));
+  --st-accent-soft: var(--ag-studio-accent-soft, color-mix(in srgb, var(--st-accent) 11%, transparent));
+  --st-focus-bg: var(--ag-focus-bg, var(--st-accent-soft));
+  --st-hover: var(--ag-studio-hover, color-mix(in srgb, var(--st-ink) 4.5%, transparent));
+  --st-hover-block: var(--ag-studio-hover-block, var(--ag-ctrl-hover-bg, color-mix(in srgb, var(--st-ink) 9.5%, var(--st-surface))));
+  --st-track: var(--ag-studio-track, var(--ag-switch-track-bg, color-mix(in srgb, var(--st-ink) 17%, var(--st-surface))));
+  --st-sw-track-shadow: inset 0 1px 2px rgba(17, 19, 24, 0.08);
+  --st-sw-thumb-bg: var(--ag-studio-sw-thumb-bg, var(--ag-switch-thumb-bg, #FFFFFF));
+  --st-sw-thumb-shadow:
+    0 1.5px 3px rgba(17, 19, 24, 0.22),
+    0 0.5px 1px rgba(17, 19, 24, 0.10);
+  --st-btn-bg: var(--ag-studio-btn-bg, var(--st-elevated));
+  --st-btn-hover-bg: var(--ag-studio-btn-hover-bg, var(--st-elevated-hover));
+  --st-btn-shadow: 0 1px 3px rgba(17, 19, 24, 0.06);
+  --st-btn-hover-shadow: 0 3px 9px rgba(17, 19, 24, 0.10);
+  --st-btn-primary-shadow: 0 2px 8px -1px color-mix(in srgb, var(--st-accent) 34%, transparent);
+  --st-group-shadow: var(--ag-studio-group-shadow, 0 2px 10px -4px rgba(17, 19, 24, 0.06));
+  --st-card-bg: var(--ag-studio-card-bg, var(--st-elevated));
+  --st-card-active-body: var(--ag-studio-card-active-body, color-mix(in srgb, var(--st-accent) 6.5%, var(--st-card-bg)));
+  --st-card-shadow: var(--ag-studio-card-shadow, 0 2px 6px -1px rgba(17, 19, 24, 0.05), 0 12px 28px -12px rgba(17, 19, 24, 0.09));
+  --st-card-hover-shadow: var(--ag-studio-card-hover-shadow, 0 6px 16px -4px rgba(17, 19, 24, 0.08), 0 20px 42px -14px rgba(17, 19, 24, 0.14));
+  --st-card-active-shadow: var(--ag-studio-card-active-shadow, 0 4px 14px -4px color-mix(in srgb, var(--st-accent) 18%, rgba(17, 19, 24, 0.08)), 0 16px 36px -12px color-mix(in srgb, var(--st-accent) 24%, rgba(17, 19, 24, 0.12)));
+  --st-toast-bg: var(--ag-studio-toast-bg, var(--st-elevated));
+  --st-toast-err-bg: var(--ag-studio-toast-err-bg, color-mix(in srgb, var(--st-err) 14%, var(--st-elevated)));
+  --st-warn: var(--warning, var(--color-text-warning, #D97706));
+  --st-warn-fg: color-mix(in srgb, var(--st-warn) 52%, var(--st-ink));
+  --st-err: var(--error, var(--color-text-danger, #DC2626));
+  --st-err-fg: color-mix(in srgb, var(--st-err) 70%, var(--st-ink));
+  --st-ok: var(--success, var(--color-text-success, #059669));
+  --st-skel-block: color-mix(in srgb, var(--st-ink) 7%, var(--st-surface));
+  --st-skel-stage: color-mix(in srgb, var(--st-ink) 4.5%, var(--st-shell));
+  --st-skel-sheen: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.56) 46%,
+    rgba(255, 255, 255, 0.24) 56%,
+    transparent 100%
+  );
+  --st-art-sheen: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.26) 48%,
+    transparent 100%
+  );
+  --st-font-sans: var(--font-sans, -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif);
+  --st-font-display: var(--ag-font-display, var(--st-font-sans));
+  --st-font-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  --st-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --st-radius-card: var(--ag-radius-card, var(--ag-radius, 12px));
+  --st-radius-gallery: var(--ag-studio-radius-gallery, calc(var(--st-radius-card) + 2px));
+  --st-radius-btn: var(--ag-radius-btn, var(--ag-radius, 8px));
+  --st-radius-seg: var(--ag-studio-radius-seg, 9px);
+  --st-radius-pill: var(--ag-studio-radius-pill, 7px);
+  --st-radius-sw: 999px;
+  --st-pad-x: clamp(20px, 3vw, 42px);
+  --st-max-w: 1020px;
+}
+
+html[data-ag-theme-mode="dark"],
+html[data-theme="dark"] {
+  --st-bg: var(--ag-studio-bg, var(--background, var(--color-background-primary, #15161A)));
+  --st-app-bg: var(--ag-studio-app-bg, var(--st-bg));
+  --st-topbar-bg: var(--ag-studio-topbar-bg, color-mix(in srgb, var(--st-bg) 90%, transparent));
+  --st-shell: var(--shell, var(--sidebar, var(--color-background-tertiary, var(--color-background-secondary, #0E0F12))));
+  --st-surface: var(--ag-studio-surface, var(--ag-studio-card, var(--card, var(--color-background-secondary, #1E2026))));
+  --st-elevated: var(--ag-studio-elevated, var(--ag-subbtn-bg, color-mix(in srgb, var(--st-surface) 84%, #FFFFFF)));
+  --st-elevated-hover: var(--ag-studio-elevated-hover, var(--ag-ctrl-hover-bg, var(--ag-subbtn-hover-bg, color-mix(in srgb, var(--st-surface) 74%, #FFFFFF))));
+  --st-recessed: var(--ag-studio-recessed, var(--st-shell));
+  --st-seg-track: var(--ag-studio-seg-track, var(--ag-seg-track-bg, color-mix(in srgb, var(--st-shell) 54%, var(--st-bg))));
+  --st-recessed-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.34);
+  --st-pill-bg: var(--ag-studio-pill-bg, var(--st-elevated));
+  --st-pill-shadow: var(--ag-studio-pill-shadow, 0 2px 6px rgba(0, 0, 0, 0.42), 0 0.5px 1.5px rgba(0, 0, 0, 0.28));
+  --st-ink: var(--ag-studio-ink, var(--ag-studio-fg, var(--foreground, var(--color-text-primary, #F5F6F9))));
+  --st-ink-2: var(--ag-studio-ink-2, var(--secondary-foreground, var(--color-text-secondary, color-mix(in srgb, var(--st-ink) 84%, transparent))));
+  --st-ink-3: var(--ag-studio-muted, var(--ag-studio-ink-muted, var(--muted-foreground, var(--color-text-tertiary, var(--color-text-secondary, #999EA9)))));
+  --st-border: var(--ag-studio-border, var(--border, var(--color-border-primary, rgba(255, 255, 255, 0.085))));
+  --st-border-strong: var(--ag-studio-border-strong, rgba(255, 255, 255, 0.17));
+  --st-hairline: var(--ag-studio-hairline, var(--border, var(--color-border-secondary, var(--color-border-primary, rgba(255, 255, 255, 0.07)))));
+  --st-accent: var(--ag-studio-accent, var(--ag-accent, var(--primary, #4C8DFF)));
+  --st-accent-fg: var(--ag-studio-accent-fg, var(--primary-foreground, #FFFFFF));
+  --st-accent-soft: var(--ag-studio-accent-soft, color-mix(in srgb, var(--st-accent) 16%, transparent));
+  --st-focus-bg: var(--ag-focus-bg, var(--st-accent-soft));
+  --st-hover: var(--ag-studio-hover, color-mix(in srgb, var(--st-ink) 6%, transparent));
+  --st-hover-block: var(--ag-studio-hover-block, var(--ag-ctrl-hover-bg, var(--st-elevated)));
+  --st-track: var(--ag-studio-track, var(--ag-switch-track-bg, color-mix(in srgb, var(--st-ink) 18%, var(--st-surface))));
+  --st-sw-track-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.42);
+  --st-sw-thumb-bg: var(--ag-studio-sw-thumb-bg, var(--ag-switch-thumb-bg, color-mix(in srgb, var(--st-ink) 92%, var(--st-surface))));
+  --st-sw-thumb-shadow: 0 1.5px 3px rgba(0, 0, 0, 0.44);
+  --st-btn-bg: var(--ag-studio-btn-bg, var(--st-elevated));
+  --st-btn-hover-bg: var(--ag-studio-btn-hover-bg, var(--st-elevated-hover));
+  --st-btn-shadow: 0 1.5px 4px rgba(0, 0, 0, 0.28);
+  --st-btn-hover-shadow: 0 3px 9px rgba(0, 0, 0, 0.40);
+  --st-btn-primary-shadow: 0 3px 10px -2px rgba(0, 0, 0, 0.46);
+  --st-group-shadow: var(--ag-studio-group-shadow, 0 4px 16px -6px rgba(0, 0, 0, 0.34));
+  --st-card-bg: var(--ag-studio-card-bg, var(--st-surface));
+  --st-card-active-body: var(--ag-studio-card-active-body, color-mix(in srgb, var(--st-accent) 9%, var(--st-surface)));
+  --st-card-shadow: var(--ag-studio-card-shadow, 0 4px 12px -2px rgba(0, 0, 0, 0.30), 0 14px 32px -12px rgba(0, 0, 0, 0.42));
+  --st-card-hover-shadow: var(--ag-studio-card-hover-shadow, 0 8px 20px -4px rgba(0, 0, 0, 0.42), 0 22px 46px -14px rgba(0, 0, 0, 0.60));
+  --st-card-active-shadow: var(--ag-studio-card-active-shadow, 0 6px 18px -4px color-mix(in srgb, var(--st-accent) 18%, rgba(0, 0, 0, 0.42)), 0 18px 40px -12px color-mix(in srgb, var(--st-accent) 24%, rgba(0, 0, 0, 0.58)));
+  --st-toast-bg: var(--ag-studio-toast-bg, var(--st-elevated));
+  --st-toast-err-bg: var(--ag-studio-toast-err-bg, color-mix(in srgb, var(--st-err) 16%, var(--st-elevated)));
+  --st-warn: var(--warning, var(--color-text-warning, #FBBF24));
+  --st-warn-fg: color-mix(in srgb, var(--st-warn) 84%, var(--st-ink));
+  --st-err: var(--error, var(--color-text-danger, #F06A6A));
+  --st-err-fg: color-mix(in srgb, var(--st-err) 86%, var(--st-ink));
+  --st-ok: var(--success, var(--color-text-success, #34D399));
+  --st-skel-block: color-mix(in srgb, #FFFFFF 8%, var(--st-surface));
+  --st-skel-stage: color-mix(in srgb, #FFFFFF 4.5%, var(--st-shell));
+  --st-skel-sheen: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.085) 46%,
+    rgba(255, 255, 255, 0.035) 56%,
+    transparent 100%
+  );
+  --st-art-sheen: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.09) 48%,
+    transparent 100%
+  );
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--st-bg);
+  color: var(--st-ink);
+  font-family: var(--st-font-sans);
+  font-size: 13.5px;
+  line-height: 1.5;
+  letter-spacing: 0.008em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  overflow: hidden;
+}
+
+button,
+[role="tab"],
+[role="switch"],
+[role="button"] {
+  font: inherit;
+  color: inherit;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+button:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible,
+[role="switch"]:focus-visible {
+  outline: none;
+  background-color: var(--st-focus-bg);
+}
+
+#ag-studio-app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--st-app-bg);
+  color: var(--st-ink);
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* ============================================================
+   Top Studio Navigation Bar (52px, Quiet & Restraint)
+   ============================================================ */
+
+.ag-st-topbar {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: 52px;
+  border-bottom: none;
+  background: var(--st-topbar-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  pointer-events: auto;
+  z-index: 20;
+}
+
+.ag-st-topbar-inner {
+  width: 100%;
+  height: 100%;
+  padding: 0 clamp(14px, 2vw, 28px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ag-st-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: none;
+  border-radius: var(--st-radius-seg);
+  background: var(--st-recessed);
+  box-shadow: var(--st-recessed-shadow);
+}
+
+.ag-st-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  min-width: 60px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--st-radius-pill);
+  background: transparent;
+  color: var(--st-ink-3);
+  font-size: 13px;
+  font-weight: 450;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.ag-st-tab > span,
+.ag-st-tab > i {
+  pointer-events: none;
+}
+
+.ag-st-tab:hover:not(.is-active) {
+  color: var(--st-ink-2);
+  background-color: var(--st-hover);
+}
+
+.ag-st-tab.is-active {
+  background: var(--st-pill-bg);
+  color: var(--st-ink);
+  font-weight: 550;
+  box-shadow: var(--st-pill-shadow);
+}
+
+.ag-st-tab.is-active:focus-visible {
+  background: color-mix(in srgb, var(--st-accent) 16%, var(--st-pill-bg));
+}
+
+.ag-st-tab-dot {
+  display: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--st-warn);
+  flex-shrink: 0;
+}
+
+.ag-st-tab-dot.is-on {
+  display: inline-block;
+}
+
+/* ============================================================
+   Scrollable Fluid Main Canvas
+   ============================================================ */
+
+.ag-st-scroll {
+  flex: 1 1 auto;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ag-scrollbar-thumb, color-mix(in srgb, var(--st-ink) 18%, transparent)) transparent;
+}
+
+.ag-st-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ag-st-scroll::-webkit-scrollbar-thumb {
+  background: var(--ag-scrollbar-thumb, color-mix(in srgb, var(--st-ink) 18%, transparent));
+  border-radius: 999px;
+}
+
+.ag-st-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--ag-scrollbar-thumb-hover, color-mix(in srgb, var(--st-ink) 30%, transparent));
+}
+
+.ag-st-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ag-st-main {
+  width: 100%;
+  padding: 0;
+}
+
+.ag-st-panel {
+  display: none;
+  width: 100%;
+}
+
+.ag-st-panel.is-active {
+  display: block;
+}
+
+.ag-st-panel[hidden] {
+  display: none !important;
+}
+
+#ag-st-panel-gallery {
+  max-width: var(--st-max-w);
+  margin: 0 auto;
+  padding: clamp(20px, 2.8vw, 32px) var(--st-pad-x) clamp(36px, 4.5vw, 56px);
+}
+
+#ag-st-panel-settings {
+  width: 100%;
+  padding: clamp(14px, 2vw, 24px) clamp(14px, 2vw, 28px) clamp(28px, 3.6vw, 44px);
+}
+
+.ag-st-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border: none;
+  border-radius: var(--st-radius-card);
+  background: color-mix(in srgb, var(--st-warn) 12%, var(--st-surface));
+  color: var(--st-warn-fg);
+  font-size: 12.5px;
+}
+
+.ag-st-notice[hidden] {
+  display: none;
+}
+
+.ag-st-notice .ag-st-text-btn {
+  color: var(--st-warn-fg);
+  background-color: color-mix(in srgb, var(--st-warn) 16%, transparent);
+  font-weight: 550;
+  flex-shrink: 0;
+}
+
+.ag-st-notice .ag-st-text-btn:hover:not(:disabled) {
+  color: var(--st-warn-fg);
+  background-color: color-mix(in srgb, var(--st-warn) 24%, transparent);
+}
+
+.ag-st-notice.is-err {
+  align-items: flex-start;
+  background: color-mix(in srgb, var(--st-err) 12%, var(--st-surface));
+  color: var(--st-err-fg);
+}
+
+.ag-st-notice.is-err .ag-st-text-btn {
+  color: var(--st-err-fg);
+  background-color: color-mix(in srgb, var(--st-err) 16%, transparent);
+}
+
+.ag-st-notice.is-err .ag-st-text-btn:hover:not(:disabled) {
+  color: var(--st-err-fg);
+  background-color: color-mix(in srgb, var(--st-err) 24%, transparent);
+}
+
+.ag-st-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ag-st-notice-title {
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.ag-st-notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.92;
+}
+
+.ag-st-notice-item {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

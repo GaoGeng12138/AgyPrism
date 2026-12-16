@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/GaoGeng12138/AgyPrism/schemas/theme.schema.json",
+  "title": "AgyPrism Theme Manifest (theme.json)",
+  "description": "Metadata and open Studio preview slots for a built-in (core/themes/<id>/) or drop-in user theme (<data>/user/themes/<id>/).",
+  "type": "object",
+  "required": ["id", "name"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference for editor validation."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "description": "Unique theme ID. Must match the enclosing folder name."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Display name shown in Studio."
+    },
+    "subtitle": {
+      "type": "string",
+      "description": "Default editorial subtitle shown under the theme title in Studio."
+    },
+    "sceneSubtitle": {
+      "$ref": "#/$defs/modeStrings",
+      "description": "Optional per-mode subtitle shown on the Studio gallery card when switching Light/Dark preview."
+    },
+    "stageFallback": {
+      "$ref": "#/$defs/modeStrings",
+      "description": "Optional per-mode CSS background/gradient shown behind the Studio preview stage before or without WebGL2 artwork."
+    },
+    "description": {
+      "type": "string",
+      "description": "Short aesthetic description displayed on the Studio theme card."
+    },
+    "order": {
+      "type": "integer",
+      "description": "Sort order in Studio gallery (lower appears first; user themes default to 100)."
+    },
+    "version": {
+      "type": "string",
+      "description": "Theme pack version string (e.g. \"1.0.0\")."
+    },
+    "cleanChatLabel": {
+      "type": "string",
+      "description": "Optional label shown in Studio for this theme's clean-chat-layer toggle (e.g. hiding drifting foreground motifs in chat)."
+    },
+    "preview": {
+      "type": "object",
+      "description": "Optional open declarative ornament slots rendered inside the Studio preview skeleton without modifying studio.js.",
+      "additionalProperties": false,
+      "properties": {
+        "greetingSlot": {
+          "$ref": "#/$defs/previewSlot",
+          "description": "Ornament placed inline beside the greeting headline in the Studio preview skeleton."
+        },
+        "composerSlot": {
+          "$ref": "#/$defs/previewSlot",
+          "description": "Ornament positioned inside the composer card of the Studio preview skeleton."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "modeStrings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "light": { "type": "string" },
+        "dark": { "type": "string" }
+      }
+    },
+    "previewSlot": {
+      "type": "object",
+      "description": "CSS-safe declarative ornament slot. Protocol-relative (//) and non-data: URI schemes are rejected; use solid colors, CSS gradients, mode-aware palette preview vars such as var(--sk-accent), var(--sk-crest-bg), var(--sk-crest-image), or inline data:image/svg+xml URIs.",
+      "additionalProperties": false,
+      "properties": {
+        "top": { "type": "string" },
+        "right": { "type": "string" },
+        "bottom": { "type": "string" },
+        "left": { "type": "string" },
+        "width": { "type": "string" },
+        "height": { "type": "string" },
+        "borderRadius": { "type": "string" },
+        "background": { "type": "string", "description": "CSS background value (e.g. solid color, gradient, or mode-aware var(--sk-crest-bg) / var(--sk-accent))." },
+        "image": { "type": "string", "description": "CSS background-image value (e.g. mode-aware var(--sk-crest-image), url(\"data:image/svg+xml,...\"), or CSS gradient)." },
+        "opacity": { "type": "string" }
+      }
+    }
+  }
+}
