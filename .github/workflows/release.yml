@@ -125,8 +125,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ needs.package-zips.outputs.tag }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber --repo "${{ github.repository }}"
           else
-            gh release create "$TAG" release-assets/* --title "AgyPrism ${TAG}" --generate-notes
+            gh release create "$TAG" release-assets/* --title "AgyPrism ${TAG}" --generate-notes --repo "${{ github.repository }}"
           fi
