@@ -666,6 +666,16 @@
              </div>`
           : '';
 
+      const burnMeta = findFamilyBurnMeta(active);
+      let burnHtml = '';
+      if (burnMeta && burnMeta.burnRatePerHour > 0) {
+        const etaStr = burnMeta.depleteInSec > 0 ? formatSecShort(burnMeta.depleteInSec) : '';
+        const warnCls = burnMeta.willDepleteEarly ? ' is-warn' : '';
+        const warnTag = burnMeta.willDepleteEarly ? ' · 预计早于重置' : '';
+        burnHtml = `<div class="ag-mq-meta${warnCls}">消耗 ${burnMeta.burnRatePerHour.toFixed(1)}%/h${etaStr ? ' · 约 ' + etaStr + ' 耗尽' : ''}${warnTag}</div>`;
+      }
+      const acctHtml = renderAccountMetaHtml();
+
       const html = `
         <div class="ag-mq-hd">
           <div class="ag-mq-hl">
@@ -674,7 +684,7 @@
           </div>
           <div class="ag-mq-tabs" role="tablist">${tabsHtml}</div>
         </div>
-        <div class="ag-mq-rows">${row5h}${rowWk}</div>`;
+        <div class="ag-mq-rows">${row5h}${rowWk}</div>${burnHtml}${acctHtml}`;
 
       if (box.__agHtml !== html) {
         box.__agHtml = html;
@@ -1236,14 +1246,352 @@
       }
     }
 
+    const REFILL_TOAST_ID = 'ag-refill-toast';
+    const HOME_CARD_ID = 'ag-home-overview';
+    const seenRefills = Object.create(null);
+    let refillToastTimer = 0;
+    let homeCollapsed = false;
+    let homeScope = '30d';
+    try {
+      homeCollapsed = sessionStorage.getItem('ag_home_ov_collapsed') === '1';
+      const savedScope = sessionStorage.getItem('ag_home_ov_scope');
+      if (savedScope === '1d' || savedScope === '30d') homeScope = savedScope;
+    } catch (e) {}
+
+    function fmtBriefTok(n) {
+      const v = Number(n) || 0;
+      if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+      if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+      if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+      return String(Math.round(v));
+    }
+
+    function fmtLocalDateKey(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function build30DayCellsHtml(dailyList) {
+      const byDate = Object.create(null);
+      let maxTok = 0;
+      if (Array.isArray(dailyList)) {
+        for (let i = 0; i < dailyList.length; i++) {
+          const item = dailyList[i];
+          if (!item || !item.date) continue;
+          byDate[item.date] = item;
+          if ((item.totalTok || 0) > maxTok) maxTok = item.totalTok || 0;
+        }
+      }
+      const now = new Date();
+      let cells = '';
+      for (let offset = 29; offset >= 0; offset--) {
+        const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+        const key = fmtLocalDateKey(dt);
+        const rec = byDate[key];
+        const tok = rec ? Number(rec.totalTok) || 0 : 0;
+        const calls = rec ? Number(rec.calls) || 0 : 0;
+        let lv = 0;
+        if (tok > 0 && maxTok > 0) {
+          const ratio = tok / maxTok;
+          lv = ratio >= 0.75 ? 4 : ratio >= 0.45 ? 3 : ratio >= 0.2 ? 2 : 1;
+        }
+        const tip = rec
+          ? `${key} · ${calls} 次调用 · ${fmtBriefTok(tok)} Token`
+          : `${key} · 无记录`;
+        const isToday = offset === 0 ? ' is-today' : '';
+        cells += `<span class="ag-ho-cell lv-${lv}${isToday}" title="${escQuotaText(tip)}"></span>`;
+      }
+      return cells;
+    }
+
+    function removeHomeOverviewCard() {
+      const old = document.getElementById(HOME_CARD_ID);
+      if (old) old.remove();
+    }
+
+    function renderHomeOverviewCard() {
+      if (!MODULES.metrics) {
+        removeHomeOverviewCard();
+        return;
+      }
+      const greeting = document.querySelector('[data-testid="home-greeting"]');
+      if (!greeting || !isVisibleEl(greeting) || !greeting.parentElement) {
+        removeHomeOverviewCard();
+        return;
+      }
+      let card = document.getElementById(HOME_CARD_ID);
+      if (!card || card.parentElement !== greeting.parentElement) {
+        if (card) card.remove();
+        card = document.createElement('div');
+        card.id = HOME_CARD_ID;
+        card.className = 'ag-home-overview';
+        card.setAttribute('data-ag-no-i18n', '1');
+        if (greeting.nextSibling) {
+          greeting.parentElement.insertBefore(card, greeting.nextSibling);
+        } else {
+          greeting.parentElement.appendChild(card);
+        }
+      }
+
+      const snap = window.__ag_last_model_quotas || null;
+      const acct = snap && snap.account;
+      const acctLabel = acct && (acct.email ? maskEmail(acct.email) : String(acct.name || '').trim());
+      const planLabel = acct && String(acct.planName || '').trim();
+      const brief = window.__ag_last_ledger_brief || null;
+      const isMonth = homeScope === '30d';
+      const sum = (brief && (isMonth ? brief.month || brief.today : brief.today)) || {};
+      const models = Array.isArray(brief && (isMonth ? brief.monthModels || brief.topModels : brief.topModels))
+        ? (isMonth ? brief.monthModels || brief.topModels : brief.topModels)
+        : [];
+      const topTools = Array.isArray(brief && (isMonth ? brief.monthTools || brief.topTools : brief.topTools))
+        ? (isMonth ? brief.monthTools || brief.topTools : brief.topTools)
+        : [];
+      const daily30 = Array.isArray(brief && brief.daily30) ? brief.daily30 : [];
+      const families = getQuotaFamilies();
+      const scopeTag = isMonth ? '近30天' : '今日';
+
+      let bodyHtml = '';
+      if (!homeCollapsed) {
+        const kpiHtml =
+          `<div class="ag-ho-kpis">` +
+          `<div class="ag-ho-kpi"><span class="ag-ho-k">${scopeTag}调用</span><span class="ag-ho-v">${sum.calls || 0}</span></div>` +
+          `<div class="ag-ho-kpi"><span class="ag-ho-k">${scopeTag} Token</span><span class="ag-ho-v">${fmtBriefTok(sum.totalTok)}</span></div>` +
+          `<div class="ag-ho-kpi"><span class="ag-ho-k">缓存命中</span><span class="ag-ho-v">${(Number(sum.cacheHitPct) || 0).toFixed(1)}%</span></div>` +
+          `<div class="ag-ho-kpi"><span class="ag-ho-k">缓存节省</span><span class="ag-ho-v">${fmtBriefTok(sum.savedTok)}</span></div>` +
+          `</div>`;
+
+        const activeDays = Number((brief && brief.month && brief.month.activeDays) || 0);
+        const heatmapHtml =
+          `<div class="ag-ho-box ag-ho-heatbox">` +
+          `<div class="ag-ho-box-hd">` +
+          `<span class="ag-ho-sub">近 30 天用量活跃度${activeDays ? ` · 活跃 ${activeDays} 天` : ''}</span>` +
+          `<span class="ag-ho-legend"><span>少</span><i class="ag-ho-cell lv-0"></i><i class="ag-ho-cell lv-1"></i><i class="ag-ho-cell lv-2"></i><i class="ag-ho-cell lv-3"></i><i class="ag-ho-cell lv-4"></i><span>多</span></span>` +
+          `</div>` +
+          `<div class="ag-ho-heatgrid">${build30DayCellsHtml(daily30)}</div>` +
+          `</div>`;
+
+        let modelsHtml = '<div class="ag-ho-empty">对话后自动生成模型用量排名</div>';
+        if (models.length) {
+          const maxM = models[0].totalTok || 1;
+          modelsHtml = models
+            .slice(0, 5)
+            .map((m, idx) => {
+              const pct = Math.max(6, Math.min(100, Math.round(((m.totalTok || 0) / maxM) * 100)));
+              const meta = [`${m.calls || 0}次`];
+              if (m.avgTtft > 0) meta.push(`TTFT ${m.avgTtft}s`);
+              if (m.avgTps > 0) meta.push(`${m.avgTps}/s`);
+              return (
+                `<div class="ag-ho-item">` +
+                `<div class="ag-ho-row">` +
+                `<span class="ag-ho-tname" title="${escQuotaText(m.model)}"><b class="ag-ho-rank">#${idx + 1}</b>${escQuotaText(m.model)}</span>` +
+                `<span class="ag-ho-num">${fmtBriefTok(m.totalTok)} · ${meta.join(' · ')}</span>` +
+                `</div>` +
+                `<div class="ag-ho-bar"><i class="ag-ho-fill is-model" style="width:${pct}%"></i></div>` +
+                `</div>`
+              );
+            })
+            .join('');
+        }
+
+        let quotaHtml = '<div class="ag-ho-empty">等待同步模型额度…</div>';
+        if (families.length) {
+          quotaHtml = families
+            .slice(0, 3)
+            .map((f) => {
+              const pct = f.pct5h !== null ? f.pct5h : f.pctWeekly !== null ? f.pctWeekly : 0;
+              const rem = formatShortRemain(f.pct5h !== null ? f.reset5h : f.resetWeekly);
+              const burn = findFamilyBurnMeta(f);
+              const warn = burn && burn.willDepleteEarly ? ' is-warn' : '';
+              return (
+                `<div class="ag-ho-item">` +
+                `<div class="ag-ho-row"><span>${escQuotaText(f.name)}</span><span class="ag-ho-num${warn}">${pct}%${rem ? ' · ' + rem : ''}</span></div>` +
+                `<div class="ag-ho-bar"><i class="ag-ho-fill${warn}" style="width:${pct}%"></i></div>` +
+                `</div>`
+              );
+            })
+            .join('');
+        }
+
+        let toolsHtml = '<div class="ag-ho-empty">对话后自动统计 MCP / 工具占用</div>';
+        if (topTools.length) {
+          const maxT = topTools[0].peakTok || 1;
+          toolsHtml = topTools
+            .slice(0, 3)
+            .map((it) => {
+              const pct = Math.max(6, Math.min(100, Math.round(((it.peakTok || 0) / maxT) * 100)));
+              return (
+                `<div class="ag-ho-item">` +
+                `<div class="ag-ho-row"><span class="ag-ho-tname" title="${escQuotaText(it.name)}">${it.isMcp ? '<b class="ag-ho-tag">MCP</b>' : ''}${escQuotaText(it.name)}</span><span class="ag-ho-num">${fmtBriefTok(it.peakTok)}</span></div>` +
+                `<div class="ag-ho-bar"><i class="ag-ho-fill is-tool" style="width:${pct}%"></i></div>` +
+                `</div>`
+              );
+            })
+            .join('');
+        }
+
+        bodyHtml =
+          kpiHtml +
+          heatmapHtml +
+          `<div class="ag-ho-bento">` +
+          `<div class="ag-ho-box ag-ho-col"><div class="ag-ho-sub">${scopeTag}模型用量排名</div>${modelsHtml}</div>` +
+          `<div class="ag-ho-stack">` +
+          `<div class="ag-ho-box ag-ho-col"><div class="ag-ho-sub">主力模型额度</div>${quotaHtml}</div>` +
+          `<div class="ag-ho-box ag-ho-col"><div class="ag-ho-sub">MCP / 工具上下文 Top 3</div>${toolsHtml}</div>` +
+          `</div>` +
+          `</div>`;
+      }
+
+      const scopeBtns = homeCollapsed
+        ? ''
+        : `<div class="ag-ho-seg">` +
+          `<button type="button" class="ag-ho-segbtn${homeScope === '30d' ? ' is-active' : ''}" data-ag-ho-scope="30d">30天</button>` +
+          `<button type="button" class="ag-ho-segbtn${homeScope === '1d' ? ' is-active' : ''}" data-ag-ho-scope="1d">今日</button>` +
+          `</div>`;
+
+      const html =
+        `<div class="ag-ho-hd">` +
+        `<div class="ag-ho-hl">` +
+        `<span class="ag-ho-title">用量与额度工作台</span>` +
+        (acctLabel ? `<span class="ag-ho-acct">${escQuotaText(acctLabel)}</span>` : '') +
+        (planLabel ? `<span class="ag-ho-plan">${escQuotaText(planLabel)}</span>` : '') +
+        `</div>` +
+        `<div class="ag-ho-hr">${scopeBtns}<button type="button" class="ag-ho-toggle" data-ag-ho-toggle="1">${homeCollapsed ? '展开 ▸' : '收起 ▾'}</button></div>` +
+        `</div>` +
+        bodyHtml;
+
+      if (card.__agHtml !== html) {
+        card.__agHtml = html;
+        card.innerHTML = html;
+        const btn = card.querySelector('[data-ag-ho-toggle="1"]');
+        if (btn) {
+          btn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            homeCollapsed = !homeCollapsed;
+            try {
+              sessionStorage.setItem('ag_home_ov_collapsed', homeCollapsed ? '1' : '0');
+            } catch (e) {}
+            renderHomeOverviewCard();
+          });
+        }
+        const scopeNodes = card.querySelectorAll('[data-ag-ho-scope]');
+        for (let i = 0; i < scopeNodes.length; i++) {
+          scopeNodes[i].addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const next = scopeNodes[i].getAttribute('data-ag-ho-scope');
+            if ((next === '30d' || next === '1d') && next !== homeScope) {
+              homeScope = next;
+              try {
+                sessionStorage.setItem('ag_home_ov_scope', homeScope);
+              } catch (e) {}
+              renderHomeOverviewCard();
+            }
+          });
+        }
+      }
+    }
+
+    function formatSecShort(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      if (s < 60) return s + 's';
+      const totalMin = Math.ceil(s / 60);
+      const h = Math.floor(totalMin / 60);
+      const m = totalMin % 60;
+      if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+      return `${m}m`;
+    }
+
+    function escQuotaText(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function maskEmail(email) {
+      const s = String(email || '').trim();
+      const at = s.indexOf('@');
+      if (at <= 2) return s;
+      return s.slice(0, Math.min(4, at)) + '…' + s.slice(at);
+    }
+
+    function renderAccountMetaHtml() {
+      const snap = window.__ag_last_model_quotas;
+      const acct = snap && snap.account;
+      if (!acct || typeof acct !== 'object') return '';
+      const idText = acct.email ? maskEmail(acct.email) : String(acct.name || '').trim();
+      const plan = String(acct.planName || '').trim();
+      if (!idText && !plan) return '';
+      return `<div class="ag-mq-acct"><span class="ag-mq-acct-id" title="${escQuotaText(acct.email || acct.name || '')}">${escQuotaText(idText || '已登录')}</span>${plan ? `<span class="ag-mq-acct-plan">${escQuotaText(plan)}</span>` : ''}</div>`;
+    }
+
+    function findFamilyBurnMeta(active) {
+      const snap = window.__ag_last_model_quotas;
+      const list = snap && Array.isArray(snap.models) ? snap.models : [];
+      if (!list.length || !active) return null;
+      let best = null;
+      const fam = String(active.family || '').toLowerCase();
+      for (let i = 0; i < list.length; i++) {
+        const m = list[i];
+        if (!m || typeof m.burnRatePerHour !== 'number' || m.burnRatePerHour <= 0) continue;
+        const mf = familyOfLabel(m.label || m.model).toLowerCase();
+        if (fam && fam !== 'other' && mf !== fam) continue;
+        if (!best || (m.willDepleteEarly && !best.willDepleteEarly) || m.burnRatePerHour > best.burnRatePerHour) {
+          best = m;
+        }
+      }
+      return best;
+    }
+
+    function removeRefillToast() {
+      if (refillToastTimer) {
+        clearTimeout(refillToastTimer);
+        refillToastTimer = 0;
+      }
+      const el = document.getElementById(REFILL_TOAST_ID);
+      if (el) el.remove();
+    }
+
+    function notifyRefilledModels(models) {
+      if (!Array.isArray(models) || !document.body) return;
+      const names = [];
+      for (let i = 0; i < models.length; i++) {
+        const m = models[i];
+        if (!m || !m.justRefilled) continue;
+        const key = (m.model || m.label || '') + '|' + (m.resetTime || '');
+        if (seenRefills[key]) continue;
+        seenRefills[key] = 1;
+        names.push(m.label || m.model || '模型');
+      }
+      if (!names.length) return;
+      removeRefillToast();
+      const toast = document.createElement('div');
+      toast.id = REFILL_TOAST_ID;
+      toast.className = 'ag-mq-toast';
+      toast.setAttribute('data-ag-no-i18n', '1');
+      toast.textContent = `${names.slice(0, 2).join(' / ')} 额度已回满`;
+      document.body.appendChild(toast);
+      refillToastTimer = setTimeout(removeRefillToast, 5000);
+    }
+
     window.__ag_refresh_pill_quota = renderPillQuota;
     window.__ag_sync_conv_aura = syncConvAura;
+    window.__ag_set_ledger_brief = (brief) => {
+      if (!brief || typeof brief !== 'object') return;
+      window.__ag_last_ledger_brief = brief;
+      renderHomeOverviewCard();
+    };
     window.__ag_set_model_quotas = (snap) => {
       if (!snap || typeof snap !== 'object') return;
       window.__ag_last_model_quotas = snap;
       rebuildQuotaIndex(snap.models);
+      notifyRefilledModels(snap.models);
       tryHydrateSummaryQuota(true);
       renderPillQuota();
+      renderHomeOverviewCard();
     };
 
     if (window.__ag_last_model_quotas && Array.isArray(window.__ag_last_model_quotas.models)) {
@@ -1275,7 +1623,11 @@
 
     scheduleScan();
     syncConvAura();
-    const auraTimer = setInterval(syncConvAura, 900);
+    renderHomeOverviewCard();
+    const auraTimer = setInterval(() => {
+      syncConvAura();
+      renderHomeOverviewCard();
+    }, 900);
     setTimeout(() => tryHydrateSummaryQuota(true), 1200);
 
     if (Array.isArray(window.__ag_cleanup_fns)) {
@@ -1298,9 +1650,12 @@
           document.querySelectorAll('[' + MP_HIDDEN_ATTR + ']').forEach((el) => el.removeAttribute(MP_HIDDEN_ATTR));
           document.querySelectorAll('.' + EFFORT_BAR_CLASS + ', .' + PILL_CTX_CLASS + ', .' + TOOLTIP_QUOTA_CLASS + ', .' + TOOLTIP_VIAL_CLASS + ', .' + CONV_AURA_ORB_CLASS).forEach((el) => el.remove());
           removeCompactToast();
+          removeRefillToast();
+          removeHomeOverviewCard();
           const tt = document.getElementById('ag-live-metrics-tooltip');
           if (tt) tt.classList.remove('ag-tt-has-vial');
         } catch (e) {}
+        window.__ag_set_ledger_brief = null;
         window.__ag_set_model_quotas = null;
         window.__ag_refresh_pill_quota = null;
         window.__ag_sync_conv_aura = null;

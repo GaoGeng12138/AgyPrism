@@ -233,6 +233,15 @@
     const footLeft =
       (sess.calls > 1 && sess.ttftMed > 0 ? '中位 ' + tmFmtSec(sess.ttftMed) : '首轮调用') +
       (e2e > 0 ? ' · 端到端 ' + tmFmtTps(e2e) + '/s' : '');
+    const health = v.health && typeof v.health === 'object' ? v.health : null;
+    const healthHtml =
+      health && health.level && health.level !== 'ok' && health.reason
+        ? '<div class="ag-mp-health" data-level="' +
+          tmEsc(health.level) +
+          '"><span class="ag-mp-hdot" aria-hidden="true"></span><span>' +
+          tmEsc(health.reason) +
+          '</span></div>'
+        : '';
 
     return (
       '<div class="ag-mp ag-mp-mini" data-mode="detail" data-level="' +
@@ -256,6 +265,7 @@
       '</div></div>' +
       '</div>' +
       tmWaterfallBar(last, 'ag-mp-wf') +
+      healthHtml +
       '<div class="ag-mp-mini-foot"><span>' +
       tmEsc(footLeft) +
       '</span></div>' +
