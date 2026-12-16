@@ -90,14 +90,99 @@
       });
     });
 
-    const autoSw = byId('ag-st-autoupd-sw');
-    if (autoSw) {
-      autoSw.addEventListener('click', () => {
-        if (!st.settingsLoaded || autoSw.disabled) return;
-        const next = !autoSw.classList.contains('is-on');
-        autoSw.classList.toggle('is-on', next);
-        autoSw.setAttribute('aria-checked', next ? 'true' : 'false');
-        saveSettingsPatch({ autoUpdate: next });
+    // 触发版本检查或执行更新（供顶栏按钮、系统卡片按钮与开启自动更新时共用）
+    function triggerStudioUpdateAction() {
+      if (st.applyingUpdate || st.checkingUpdate || st.rollingBack) return;
+      st.userCheckedUpdate = true;
+      const u = (st.settings && st.settings.update) || {};
+      if (u.updateAvailable && u.latestVersion) {
+        st.applyingUpdate = true;
+        renderSettings();
+        callBackend('studio_update_apply', {})
+          .then((next) => {
+            st.applyingUpdate = false;
+            if (!st.settings) st.settings = {};
+            st.settings.update = next;
+            renderSettings();
+            const phase = next && next.phase;
+            if (phase === 'downloading' || phase === 'verifying' || phase === 'installing' || phase === 'restarting') {
+              startUpdatePoll();
+            } else if (phase === 'done') {
+              scheduleReloadSettings(2200);
+            }
+          })
+          .catch((err) => {
+            st.applyingUpdate = false;
+            if (!st.settings) st.settings = {};
+            st.settings.update = Object.assign({}, u, { phase: 'error', error: (err && err.message) || '更新失败' });
+            renderSettings();
+          });
+        return;
+      }
+      st.checkingUpdate = true;
+      if (!st.settings) st.settings = {};
+      st.settings.update = Object.assign({}, u, { phase: 'checking', error: '' });
+      renderUpdateSection();
+      callBackend('studio_update_check', {})
+        .then((next) => {
+          st.checkingUpdate = false;
+          st.settings.update = next;
+          renderUpdateSection();
+          const phase = next && next.phase;
+          if (phase === 'downloading' || phase === 'verifying' || phase === 'installing' || phase === 'restarting') {
+            startUpdatePoll();
+          } else if (next && next.updateAvailable && next.latestVersion) {
+            showToast('发现新版本 v' + String(next.latestVersion).replace(/^v/i, ''), false);
+          } else if (next && next.checkStatus === 'up_to_date') {
+            showToast('当前已是最新版本', false);
+          }
+        })
+        .catch((err) => {
+          st.checkingUpdate = false;
+          st.settings.update = Object.assign({}, u, { phase: 'idle', error: (err && err.message) || '检查更新失败' });
+          renderUpdateSection();
+        });
+    }
+
+    // 打开 GitHub Issues 页面（供顶栏提 Issue、设置页提交问题与查看列表共用）
+    function openStudioIssue(kind) {
+      const targetKind = kind === 'list' ? 'list' : 'new';
+      const fallbackUrl =
+        targetKind === 'list'
+          ? 'https://github.com/GaoGeng12138/AgyPrism/issues'
+          : 'https://github.com/GaoGeng12138/AgyPrism/issues/new';
+      callBackend('studio_open_issue', { kind: targetKind })
+        .then(() => {
+          showToast(targetKind === 'list' ? '已在浏览器打开 Issues 列表' : '已在浏览器打开问题提交页面', false);
+        })
+        .catch((err) => {
+          if (mcpApp && typeof mcpApp.openLink === 'function') {
+            Promise.resolve(mcpApp.openLink({ url: fallbackUrl }))
+              .then(() => showToast('已打开 GitHub Issues', false))
+              .catch(() => showToast((err && err.message) || '打开 GitHub Issues 失败', true));
+            return;
+          }
+          showToast((err && err.message) || '打开 GitHub Issues 失败', true);
+        });
+    }
+
+    const autoControls = [byId('ag-st-autoupd-sw'), byId('ag-st-top-autoupd')];
+    for (let i = 0; i < autoControls.length; i++) {
+      const ctl = autoControls[i];
+      if (!ctl) continue;
+      ctl.addEventListener('click', () => {
+        if (!st.settingsLoaded || ctl.disabled) return;
+        const next = !ctl.classList.contains('is-on');
+        for (let j = 0; j < autoControls.length; j++) {
+          if (!autoControls[j]) continue;
+          autoControls[j].classList.toggle('is-on', next);
+          autoControls[j].setAttribute('aria-checked', next ? 'true' : 'false');
+        }
+        saveSettingsPatch({ autoUpdate: next }).then((ok) => {
+          if (!ok) return;
+          showToast(next ? '已开启自动检查与自动更新' : '已关闭自动更新', false);
+          if (next) triggerStudioUpdateAction();
+        });
       });
     }
 
@@ -274,56 +359,27 @@
       }, { passive: true });
     }
 
-    const updBtn = byId('ag-st-upd-btn');
-    if (updBtn) {
-      updBtn.addEventListener('click', () => {
-        if (st.applyingUpdate || st.checkingUpdate || st.rollingBack || updBtn.disabled) return;
-        st.userCheckedUpdate = true;
-        const u = (st.settings && st.settings.update) || {};
-        if (u.updateAvailable && u.latestVersion) {
-          st.applyingUpdate = true;
-          renderSettings();
-          callBackend('studio_update_apply', {})
-            .then((next) => {
-              st.applyingUpdate = false;
-              if (!st.settings) st.settings = {};
-              st.settings.update = next;
-              renderSettings();
-              const phase = next && next.phase;
-              if (phase === 'downloading' || phase === 'verifying' || phase === 'installing' || phase === 'restarting') {
-                startUpdatePoll();
-              } else if (phase === 'done') {
-                scheduleReloadSettings(2200);
-              }
-            })
-            .catch((err) => {
-              st.applyingUpdate = false;
-              if (!st.settings) st.settings = {};
-              st.settings.update = Object.assign({}, u, { phase: 'error', error: (err && err.message) || '更新失败' });
-              renderSettings();
-            });
-          return;
-        }
-        st.checkingUpdate = true;
-        if (!st.settings) st.settings = {};
-        st.settings.update = Object.assign({}, u, { phase: 'checking', error: '' });
-        renderUpdateSection();
-        callBackend('studio_update_check', {})
-          .then((next) => {
-            st.checkingUpdate = false;
-            st.settings.update = next;
-            renderUpdateSection();
-            const phase = next && next.phase;
-            if (phase === 'downloading' || phase === 'verifying' || phase === 'installing' || phase === 'restarting') {
-              startUpdatePoll();
-            }
-          })
-          .catch((err) => {
-            st.checkingUpdate = false;
-            st.settings.update = Object.assign({}, u, { phase: 'idle', error: (err && err.message) || '检查更新失败' });
-            renderUpdateSection();
-          });
-      });
+    const updBtns = [byId('ag-st-upd-btn'), byId('ag-st-top-upd-btn')];
+    for (let i = 0; i < updBtns.length; i++) {
+      if (updBtns[i]) {
+        updBtns[i].addEventListener('click', () => {
+          if (updBtns[i].disabled) return;
+          triggerStudioUpdateAction();
+        });
+      }
+    }
+
+    const topIssueBtn = dom.topIssueBtn || byId('ag-st-top-issue-btn');
+    if (topIssueBtn) {
+      topIssueBtn.addEventListener('click', () => openStudioIssue('new'));
+    }
+    const issueNewBtn = dom.issueNewBtn || byId('ag-st-issue-new-btn');
+    if (issueNewBtn) {
+      issueNewBtn.addEventListener('click', () => openStudioIssue('new'));
+    }
+    const issueListBtn = dom.issueListBtn || byId('ag-st-issue-list-btn');
+    if (issueListBtn) {
+      issueListBtn.addEventListener('click', () => openStudioIssue('list'));
     }
 
     const rbBtn = byId('ag-st-rb-btn');
@@ -727,7 +783,7 @@
       (versionMeta &&
         typeof versionMeta.getAttribute === 'function' &&
         String(versionMeta.getAttribute('content') || '').trim()) ||
-      '0.5.2';
+      '0.5.3';
     const app = new mcpSdk.App({ name: 'AgyPrism Studio', version: studioVersion }, {}, { autoResize: false });
     mcpApp = app;
 

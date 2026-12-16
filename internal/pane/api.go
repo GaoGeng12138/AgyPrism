@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,6 +50,7 @@ type API struct {
 	OnConfigChanged  func()
 	Doctor           func() DoctorStatus
 	OpenDir          func(dir string) error
+	OpenURL          func(targetURL string) error
 	Platform         string
 	CreateLauncherFn func(channel string) (string, error)
 	FindLauncher     func(channel string) string
@@ -448,6 +450,55 @@ func (a *API) OpenUserSubdir(sub string) (string, error) {
 		opener = openFolderInOS
 	}
 	return dir, opener(dir)
+}
+
+const RepoBaseURL = "https://github.com/GaoGeng12138/AgyPrism"
+
+// OpenIssuePage 在用户默认系统浏览器中打开 AgyPrism 的 GitHub Issues 或 Releases 页面。
+// 当 kind 为 "new" 时自动附带当前版本、系统平台、激活主题与连接诊断信息，方便用户一键提交问题。
+func (a *API) OpenIssuePage(kind string) (string, error) {
+	mode := strings.ToLower(strings.TrimSpace(kind))
+	targetURL := RepoBaseURL + "/issues"
+	switch mode {
+	case "list":
+		targetURL = RepoBaseURL + "/issues"
+	case "releases":
+		targetURL = RepoBaseURL + "/releases"
+	default:
+		ver := agyprism.Version
+		if a.Updater != nil {
+			if st := a.Updater.Status(); strings.TrimSpace(st.CurrentVersion) != "" {
+				ver = strings.TrimSpace(st.CurrentVersion)
+			}
+		}
+		cfg := a.loadConfig()
+		theme, _ := cfg.raw["theme"].(string)
+		if strings.TrimSpace(theme) == "" {
+			theme = "default"
+		}
+		doc := a.DoctorStatus()
+		cdpLabel := "已连接"
+		if !doc.CdpReachable {
+			cdpLabel = "未连接"
+		}
+		body := fmt.Sprintf(
+			"### 问题描述\n请在此描述您遇到的问题或功能建议（可直接粘贴截图）：\n\n\n### 复现步骤\n1. \n2. \n\n### 环境诊断信息\n- **AgyPrism 版本**: v%s\n- **系统平台**: %s/%s\n- **当前主题**: %s\n- **调试端口状态**: %s\n",
+			strings.TrimPrefix(ver, "v"),
+			a.platform(),
+			runtime.GOARCH,
+			theme,
+			cdpLabel,
+		)
+		q := url.Values{}
+		q.Set("title", "[问题反馈] ")
+		q.Set("body", body)
+		targetURL = RepoBaseURL + "/issues/new?" + q.Encode()
+	}
+	opener := a.OpenURL
+	if opener == nil {
+		opener = openURLInOS
+	}
+	return targetURL, opener(targetURL)
 }
 
 func (a *API) platform() string {
@@ -1106,6 +1157,28 @@ func openFolderInOS(dir string) error {
 		cmd = exec.Command("explorer", dir)
 	default:
 		cmd = exec.Command("xdg-open", dir)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
+func openURLInOS(targetURL string) error {
+	if !strings.HasPrefix(targetURL, RepoBaseURL+"/") && targetURL != RepoBaseURL {
+		return errors.New("仅允许打开 AgyPrism 官方仓库链接")
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", targetURL)
+	case "windows":
+		// 使用 rundll32 url.dll,FileProtocolHandler 直接调用 ShellExecute，避免 cmd /c start 截断含 & 的查询参数
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", targetURL)
+		shared.HideWindow(cmd)
+	default:
+		cmd = exec.Command("xdg-open", targetURL)
 	}
 	if err := cmd.Start(); err != nil {
 		return err

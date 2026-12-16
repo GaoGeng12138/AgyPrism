@@ -296,6 +296,65 @@ button:focus-visible,
   display: inline-block;
 }
 
+.ag-st-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.ag-st-top-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: var(--st-radius-btn);
+  background: var(--st-recessed);
+  color: var(--st-ink-2);
+  font-size: 12px;
+  font-weight: 480;
+  letter-spacing: 0.015em;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.ag-st-top-btn:hover:not(:disabled) {
+  background: var(--st-hover-block);
+  color: var(--st-ink);
+}
+
+.ag-st-top-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.ag-st-top-btn.is-primary {
+  background: var(--st-accent);
+  color: var(--st-accent-fg);
+  box-shadow: var(--st-btn-primary-shadow);
+  font-weight: 550;
+}
+
+.ag-st-top-btn.is-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.ag-st-top-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .ag-st-top-hide-sm {
+    display: none;
+  }
+}
+
 /* ============================================================
    Scrollable Fluid Main Canvas
    ============================================================ */

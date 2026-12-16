@@ -18,6 +18,7 @@
     const verEl = dom.verEl || byId('ag-st-ver');
     const noteEl = dom.updNote || byId('ag-st-upd-note');
     const btn = dom.updBtn || byId('ag-st-upd-btn');
+    const topBtn = dom.topUpdBtn || byId('ag-st-top-upd-btn');
     const progEl = dom.progEl || byId('ag-st-prog');
     const barEl = dom.progBar || byId('ag-st-prog-bar');
     if (!verEl || !btn || !noteEl) return;
@@ -29,6 +30,11 @@
       btn.className = 'ag-st-btn is-primary';
       btn.disabled = true;
       btn.textContent = '更新中…';
+      if (topBtn) {
+        topBtn.className = 'ag-st-top-btn is-primary';
+        topBtn.disabled = true;
+        topBtn.textContent = '更新中…';
+      }
       return;
     }
 
@@ -36,9 +42,15 @@
       if (verDot) verDot.style.display = 'inline-block';
       verEl.textContent = avail ? cur + ' → ' + latest : cur;
       setInlineNote(noteEl, u.message || '正在更新…', '');
+      const busyLabel = phase === 'downloading' ? '下载中…' : phase === 'restarting' ? '重启中…' : '安装中…';
       btn.className = 'ag-st-btn is-primary';
       btn.disabled = true;
-      btn.textContent = phase === 'downloading' ? '下载中…' : phase === 'restarting' ? '重启中…' : '安装中…';
+      btn.textContent = busyLabel;
+      if (topBtn) {
+        topBtn.className = 'ag-st-top-btn is-primary';
+        topBtn.disabled = true;
+        topBtn.textContent = busyLabel;
+      }
       if (progEl && barEl) {
         progEl.classList.add('is-on');
         barEl.style.width = Math.max(6, Math.min(100, Number(u.percent) || 12)) + '%';
@@ -66,6 +78,11 @@
       btn.className = 'ag-st-btn is-primary';
       btn.disabled = st.rollingBack;
       btn.textContent = hasErr ? '重试更新' : '立即更新';
+      if (topBtn) {
+        topBtn.className = 'ag-st-top-btn is-primary';
+        topBtn.disabled = st.rollingBack;
+        topBtn.textContent = hasErr ? '重试更新 ' + latest : '发现新版本 ' + latest;
+      }
       return;
     }
 
@@ -75,15 +92,22 @@
     btn.className = 'ag-st-btn';
     btn.disabled = checking || st.rollingBack;
     btn.textContent = checking ? '检查中…' : '检查更新';
+    if (topBtn) {
+      topBtn.className = 'ag-st-top-btn';
+      topBtn.disabled = checking || st.rollingBack;
+      topBtn.textContent = checking ? '检查中…' : (cur !== 'v--' ? cur + ' · 检查更新' : '检查更新');
+    }
 
     if (u.error) {
       setInlineNote(noteEl, u.error, 'err');
     } else if (phase === 'done') {
-      setInlineNote(noteEl, u.message || '已更新', '');
+      setInlineNote(noteEl, u.message || '已更新至最新版本', '');
     } else if (st.userCheckedUpdate && u.checkStatus === 'no_release') {
       setInlineNote(noteEl, '暂无发布版本', '');
     } else if (st.userCheckedUpdate && u.checkStatus === 'up_to_date') {
-      setInlineNote(noteEl, '已是最新', '');
+      setInlineNote(noteEl, '当前已是最新版本', '');
+    } else if (s && s.config && s.config.autoUpdate) {
+      setInlineNote(noteEl, '已开启后台自动检查与静默更新', '');
     } else {
       setInlineNote(noteEl, '', '');
     }
@@ -794,12 +818,14 @@
 
       syncSceneRowsMuted(masterEnabled);
 
-      const autoSw = dom.autoSw || byId('ag-st-autoupd-sw');
-      if (autoSw) {
-        const on = Boolean(cfg.autoUpdate);
-        autoSw.disabled = false;
-        autoSw.classList.toggle('is-on', on);
-        autoSw.setAttribute('aria-checked', on ? 'true' : 'false');
+      const autoOn = Boolean(cfg.autoUpdate);
+      const autoControls = [dom.autoSw || byId('ag-st-autoupd-sw'), dom.topAutoChk || byId('ag-st-top-autoupd')];
+      for (let i = 0; i < autoControls.length; i++) {
+        const ctl = autoControls[i];
+        if (!ctl) continue;
+        ctl.disabled = false;
+        ctl.classList.toggle('is-on', autoOn);
+        ctl.setAttribute('aria-checked', autoOn ? 'true' : 'false');
       }
 
       const masterSw = dom.masterSw || byId('ag-st-master-sw');
@@ -867,6 +893,8 @@
       }
       const autoSw = dom.autoSw || byId('ag-st-autoupd-sw');
       if (autoSw) autoSw.disabled = true;
+      const topAutoChk = dom.topAutoChk || byId('ag-st-top-autoupd');
+      if (topAutoChk) topAutoChk.disabled = true;
       const masterSw = dom.masterSw || byId('ag-st-master-sw');
       if (masterSw) masterSw.disabled = true;
       const autoRelaunchSw = dom.autoRelaunchSw || byId('ag-st-autorelaunch-sw');

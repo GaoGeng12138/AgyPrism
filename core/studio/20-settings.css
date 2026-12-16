@@ -883,6 +883,71 @@
   cursor: not-allowed;
 }
 
+/* Borderless Tonal Checkbox (用于自动更新勾选，遵循无 1px 描边规范) */
+
+.ag-st-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border: none;
+  border-radius: var(--st-radius-btn);
+  background: var(--st-recessed);
+  color: var(--st-ink-2);
+  font-size: 12px;
+  font-weight: 480;
+  letter-spacing: 0.015em;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.ag-st-chk:hover:not(:disabled) {
+  background: var(--st-hover-block);
+  color: var(--st-ink);
+}
+
+.ag-st-chk.is-on {
+  background: color-mix(in srgb, var(--st-accent) 13%, var(--st-recessed));
+  color: var(--st-ink);
+}
+
+.ag-st-chk:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.ag-st-chk-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border: none;
+  border-radius: 4.5px;
+  background: var(--st-track);
+  box-shadow: var(--st-sw-track-shadow);
+  color: transparent;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, color 0.14s ease, box-shadow 0.16s ease;
+}
+
+.ag-st-chk.is-on .ag-st-chk-box {
+  background: var(--st-accent);
+  color: var(--st-accent-fg);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--st-accent) 30%, transparent);
+}
+
+.ag-st-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.88;
+}
+
 /* Tonal Action Buttons */
 
 .ag-st-btn {

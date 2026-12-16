@@ -540,6 +540,21 @@ func (s *Server) handleToolsList() map[string]any {
 			"inputSchema": emptySchema,
 			"_meta":       appOnlyMeta,
 		},
+		{
+			"name":        "studio_open_issue",
+			"description": "Open AgyPrism GitHub Issues (new pre-filled issue, issue list, or releases) in the default OS browser.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"kind": map[string]any{
+						"type":        "string",
+						"enum":        []string{"new", "list", "releases"},
+						"description": "Target page kind: 'new' (pre-filled diagnostic issue form), 'list' (issues list), or 'releases'.",
+					},
+				},
+			},
+			"_meta": appOnlyMeta,
+		},
 	}
 	return map[string]any{"tools": tools}
 }
@@ -735,6 +750,19 @@ func (s *Server) handleToolsCall(params json.RawMessage) (any, *rpcError, func()
 			return structuredToolResult(map[string]any{"ok": false, "path": p, "error": err.Error()}, true, ""), nil, nil
 		}
 		return structuredToolResult(map[string]any{"ok": true, "path": p}, false, ""), nil, nil
+
+	case "studio_open_issue":
+		var args struct {
+			Kind string `json:"kind"`
+		}
+		if len(p.Arguments) > 0 {
+			_ = json.Unmarshal(p.Arguments, &args)
+		}
+		targetURL, err := api.OpenIssuePage(args.Kind)
+		if err != nil {
+			return structuredToolResult(map[string]any{"ok": false, "url": targetURL, "error": err.Error()}, true, ""), nil, nil
+		}
+		return structuredToolResult(map[string]any{"ok": true, "url": targetURL}, false, ""), nil, nil
 
 	default:
 		return nil, &rpcError{Code: -32602, Message: "Unknown tool: " + p.Name}, nil
