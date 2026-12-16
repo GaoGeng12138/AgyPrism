@@ -977,11 +977,11 @@ func TestSeasonsVariantsCompileAndConfig(t *testing.T) {
 	if !ok {
 		t.Fatal("missing builtin seasons theme")
 	}
-	if len(pack.Manifest.Variants) != 4 {
-		t.Fatalf("expected 4 variants in seasons manifest, got %d", len(pack.Manifest.Variants))
+	if len(pack.Manifest.Variants) != 5 {
+		t.Fatalf("expected 5 variants in seasons manifest, got %d", len(pack.Manifest.Variants))
 	}
 	preview := CompileStudioPreviewTokensFromPacks([]ThemePack{pack})
-	for _, key := range []string{"spring", "summer", "autumn", "winter"} {
+	for _, key := range []string{"all", "spring", "summer", "autumn", "winter"} {
 		sel := `html[data-ag-theme="seasons"][data-ag-theme-variant="` + key + `"]`
 		if !strings.Contains(pack.HostTokenCSS(), sel) {
 			t.Errorf("HostTokenCSS missing variant selector %s", sel)

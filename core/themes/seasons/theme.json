@@ -1,49 +1,56 @@
 {
   "$schema": "../../../schemas/theme.schema.json",
   "id": "seasons",
-  "name": "四季主题",
-  "subtitle": "春生 · 夏长 · 秋收 · 冬藏",
+  "name": "四季流转",
+  "subtitle": "岁时浮生 · 春樱 · 夏萤 · 秋枫 · 冬雪",
   "sceneSubtitle": {
-    "light": "春樱微雨 · 嫩柳生烟",
-    "dark": "寒江飞雪 · 孤灯映月"
+    "light": "破晓曦光 · 春樱 · 夏萤 · 秋枫 · 冬雪",
+    "dark": "岁时浮生 · 春樱 · 夏萤 · 秋枫 · 冬雪"
   },
   "stageFallback": {
-    "light": "linear-gradient(145deg, #F5FAF2 0%, #EEF6EA 52%, #E1EEDC 100%)",
-    "dark": "linear-gradient(145deg, #0D121B 0%, #141C29 52%, #090D14 100%)"
+    "light": "linear-gradient(135deg, #F8F6FB 0%, #EFF6FC 52%, #E8F4FA 100%)",
+    "dark": "linear-gradient(135deg, #070A10 0%, #101624 52%, #0B111C 100%)"
   },
   "variants": [
     {
+      "key": "all",
+      "label": "全景",
+      "mode": "dark",
+      "subtitle": "岁时浮生 · 春樱 · 夏萤 · 秋枫 · 冬雪",
+      "stageFallback": "linear-gradient(135deg, #160D16 0%, #091718 38%, #1A120A 68%, #0A1320 100%)"
+    },
+    {
       "key": "spring",
       "label": "春",
-      "mode": "light",
-      "subtitle": "春樱微雨 · 嫩柳生烟",
-      "stageFallback": "linear-gradient(145deg, #F5FAF2 0%, #EEF6EA 52%, #E1EEDC 100%)"
+      "mode": "dark",
+      "subtitle": "春 · 樱风漫舞 · 浮光掠影",
+      "stageFallback": "linear-gradient(135deg, #0E0912 0%, #1E101C 52%, #291524 100%)"
     },
     {
       "key": "summer",
       "label": "夏",
-      "mode": "light",
-      "subtitle": "荷风蝉鸣 · 晴空翠微",
-      "stageFallback": "linear-gradient(145deg, #EFF8FA 0%, #E5F3F5 52%, #D4EAEF 100%)"
+      "mode": "dark",
+      "subtitle": "夏 · 萤火碧浪 · 林间清风",
+      "stageFallback": "linear-gradient(135deg, #070D12 0%, #0A1B1C 52%, #0D2522 100%)"
     },
     {
       "key": "autumn",
       "label": "秋",
       "mode": "dark",
-      "subtitle": "霜林尽染 · 落叶流金",
-      "stageFallback": "linear-gradient(145deg, #1B120E 0%, #241812 52%, #120C09 100%)"
+      "subtitle": "秋 · 霜枫琥珀 · 熔金落叶",
+      "stageFallback": "linear-gradient(135deg, #0F0A08 0%, #1F130B 52%, #2C180C 100%)"
     },
     {
       "key": "winter",
       "label": "冬",
       "mode": "dark",
-      "subtitle": "寒江飞雪 · 孤灯映月",
-      "stageFallback": "linear-gradient(145deg, #0D121B 0%, #141C29 52%, #090D14 100%)"
+      "subtitle": "冬 · 霰雪冰霜 · 极夜星河",
+      "stageFallback": "linear-gradient(135deg, #070B14 0%, #0D1628 52%, #13223A 100%)"
     }
   ],
-  "description": "春樱微雨、夏荷晴空、秋林流金、冬雪寒江——四时风物集于一卷；右下角自由切换春夏秋冬，随四时流转同步变换界面配色与 WebGL2 实时意境画布。",
+  "description": "WebGL 电影级体积星云与 S 型四季丝绸极光，搭配三层景深樱花、萤火、霜枫与六角冰晶雪花；支持全景流转与春夏秋冬单季专注切换。",
   "order": 5,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "preview": {
     "greetingSlot": {
       "width": "5px",
