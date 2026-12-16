@@ -772,7 +772,7 @@
       (versionMeta &&
         typeof versionMeta.getAttribute === 'function' &&
         String(versionMeta.getAttribute('content') || '').trim()) ||
-      '0.5.4';
+      '0.6.0';
     const app = new mcpSdk.App({ name: 'AgyPrism Studio', version: studioVersion }, {}, { autoResize: false });
     mcpApp = app;
 
