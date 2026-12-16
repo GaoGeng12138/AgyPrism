@@ -26,6 +26,9 @@ type Source struct {
 	quotaMu   sync.Mutex
 	quotaSnap *QuotaSnapshot
 	quotaAt   time.Time
+	quotaHist map[string][]quotaSample
+
+	ledger *Ledger
 }
 
 type payloadCacheKey struct {
@@ -52,6 +55,44 @@ const maxFollowed = 8
 
 func NewSource(client *LSClient, onChange func(cid string)) *Source {
 	return &Source{client: client, onChange: onChange, now: time.Now, owners: map[string][]string{}, convs: map[string]*conv{}}
+}
+
+// SetLedger 绑定本地日维度用量账本；重复调用会替换旧引用。
+func (s *Source) SetLedger(l *Ledger) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.ledger = l
+	s.mu.Unlock()
+}
+
+// LedgerSnapshot 返回指定天数窗口内的聚合用量账本快照。
+func (s *Source) LedgerSnapshot(days int) *LedgerSnapshot {
+	if s == nil {
+		return &LedgerSnapshot{Days: normalizeLedgerDays(days)}
+	}
+	s.mu.Lock()
+	l := s.ledger
+	s.mu.Unlock()
+	if l == nil {
+		return &LedgerSnapshot{Days: normalizeLedgerDays(days)}
+	}
+	return l.Snapshot(days)
+}
+
+// LedgerBrief 返回欢迎页概览卡片用的极简今日账本摘要。
+func (s *Source) LedgerBrief() *LedgerBrief {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	l := s.ledger
+	s.mu.Unlock()
+	if l == nil {
+		return nil
+	}
+	return l.Brief()
 }
 
 func (s *Source) SetWatched(owner string, cids []string) {
@@ -96,11 +137,15 @@ func (s *Source) SetWatched(owner string, cids []string) {
 
 func (s *Source) Close() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.closed = true
 	for cid, c := range s.convs {
 		c.cancel()
 		delete(s.convs, cid)
+	}
+	l := s.ledger
+	s.mu.Unlock()
+	if l != nil {
+		l.Close()
 	}
 }
 
@@ -167,15 +212,33 @@ func (s *Source) logf(format string, args ...any) {
 }
 
 func (s *Source) publish(c *conv, st *convState) {
+	var (
+		gensSnap  []GenItem
+		bdGroups  []ContextBreakdownGroup
+		bdTotal   float64
+		hasRecord bool
+	)
+	s.mu.Lock()
+	l := s.ledger
+	s.mu.Unlock()
+
 	c.mu.Lock()
 	c.version++
 	if st != nil {
 		c.state = st
 		c.failedPayload = nil
+		if l != nil {
+			gensSnap = st.gens
+			bdGroups, bdTotal = buildContextBreakdown(st)
+			hasRecord = true
+		}
 	} else if c.state == nil {
 		c.failed = true
 	}
 	c.mu.Unlock()
+	if hasRecord && l != nil {
+		l.Record(c.cid, gensSnap, bdGroups, bdTotal)
+	}
 	if s.onChange != nil {
 		s.onChange(c.cid)
 	}

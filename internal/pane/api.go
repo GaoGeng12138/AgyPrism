@@ -56,6 +56,7 @@ type API struct {
 	FindLauncher     func(channel string) string
 	RevealLauncherFn func(path string) error
 	Metrics          func(cid string) (*metrics.Payload, bool)
+	Ledger           func(days int) *metrics.LedgerSnapshot
 	WatchCid         func(cid string)
 	SetPaneWatched   func(cids []string)
 	Subscribe        func() (<-chan string, func())
@@ -421,6 +422,34 @@ func (a *API) handle(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		a.handleMetricsStream(w, r)
+		return true
+	case "/api/metrics/ledger":
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return true
+		}
+		days := 7
+		if rawDays := strings.TrimSpace(r.URL.Query().Get("days")); rawDays != "" {
+			if n, err := strconv.Atoi(rawDays); err == nil {
+				days = n
+			}
+		}
+		var snap *metrics.LedgerSnapshot
+		if a.Ledger != nil {
+			snap = a.Ledger(days)
+		}
+		if snap == nil {
+			snap = &metrics.LedgerSnapshot{Days: days}
+		}
+		raw, err := json.Marshal(snap)
+		if err != nil {
+			http.Error(w, "failed to marshal ledger", http.StatusInternalServerError)
+			return true
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(raw)
 		return true
 	default:
 		return false

@@ -372,6 +372,13 @@ func Run(opts Options) {
 				}
 				return m.MetricsPayload(cid)
 			},
+			Ledger: func(days int) *metrics.LedgerSnapshot {
+				m := mgrPtr.Load()
+				if m == nil {
+					return nil
+				}
+				return m.LedgerSnapshot(days)
+			},
 			WatchCid: func(cid string) {
 				if m := mgrPtr.Load(); m != nil {
 					m.WatchPaneCid(cid)

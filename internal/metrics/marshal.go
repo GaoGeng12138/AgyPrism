@@ -255,6 +255,10 @@ func appendViewJSON(b []byte, v *View) []byte {
 	b = appendJSONFloat(b, s.TpsMed)
 	b = append(b, '}')
 
+	if v.Health != nil {
+		b = appendHealthViewJSON(b, v.Health)
+	}
+
 	b = append(b, `,"history":`...)
 	if v.History == nil {
 		b = append(b, "null"...)
@@ -267,6 +271,31 @@ func appendViewJSON(b []byte, v *View) []byte {
 			b = appendCallViewJSON(b, &v.History[i])
 		}
 		b = append(b, ']')
+	}
+	return append(b, '}')
+}
+
+func appendHealthViewJSON(b []byte, h *HealthView) []byte {
+	b = append(b, `,"health":{"level":`...)
+	b = appendJSONString(b, h.Level)
+	if h.CacheMissAlert {
+		b = append(b, `,"cacheMissAlert":true`...)
+	}
+	if h.CacheDropStreak > 0 {
+		b = append(b, `,"cacheDropStreak":`...)
+		b = strconv.AppendInt(b, int64(h.CacheDropStreak), 10)
+	}
+	if h.RecentErrors > 0 {
+		b = append(b, `,"recentErrors":`...)
+		b = strconv.AppendInt(b, int64(h.RecentErrors), 10)
+	}
+	if h.RecentTTFT > 0 {
+		b = append(b, `,"recentTtft":`...)
+		b = appendJSONFloat(b, h.RecentTTFT)
+	}
+	if h.Reason != "" {
+		b = append(b, `,"reason":`...)
+		b = appendJSONString(b, h.Reason)
 	}
 	return append(b, '}')
 }
@@ -531,9 +560,13 @@ func appendHostPayloadJSON(b []byte, p *Payload) []byte {
 		b = appendJSONFloat(b, s.Hit)
 		b = append(b, `,"ttftMed":`...)
 		b = appendJSONFloat(b, s.TTFTMed)
-		b = append(b, `,"tpsMed":`...)
-		b = appendJSONFloat(b, s.TpsMed)
-		b = append(b, `}}`...)
+	b = append(b, `,"tpsMed":`...)
+	b = appendJSONFloat(b, s.TpsMed)
+	b = append(b, '}')
+	if v.Health != nil {
+		b = appendHealthViewJSON(b, v.Health)
+	}
+	b = append(b, '}')
 	}
 	if p.Status != nil {
 		b = append(b, `,"status":`...)

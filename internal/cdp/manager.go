@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -236,6 +237,10 @@ func NewManager(b *bundle.Controller, ls *metrics.LSClient, runOnce, safeMode bo
 	if !runOnce && ls != nil {
 		m.metrics = metrics.NewSource(ls, m.onConversationChanged)
 		m.metrics.Logf = func(format string, args ...any) { fmt.Printf(format+"\n", args...) }
+		if b != nil && b.UserDir() != "" {
+			ledgerPath := filepath.Join(filepath.Dir(b.UserDir()), "state", "usage-ledger.json")
+			m.metrics.SetLedger(metrics.NewLedger(ledgerPath))
+		}
 	}
 	return m
 }
@@ -251,6 +256,14 @@ func (m *Manager) MetricsPayload(cid string) (*metrics.Payload, bool) {
 		TelemetryCacheMode:   cfg.TelemetryCacheMode,
 	}
 	return m.metrics.Payload(cid, rc)
+}
+
+// LedgerSnapshot 返回本地聚合用量账本快照，供 Pane 按需查询。
+func (m *Manager) LedgerSnapshot(days int) *metrics.LedgerSnapshot {
+	if m == nil || m.metrics == nil {
+		return &metrics.LedgerSnapshot{Days: days}
+	}
+	return m.metrics.LedgerSnapshot(days)
 }
 
 func (m *Manager) WatchPaneCid(cid string) {
@@ -411,6 +424,7 @@ type target struct {
 	lastEmptyProbe    time.Time
 	pushed            map[string]pushedSession
 	lastQuotaSig      string
+	lastLedgerSig     string
 	evalScriptID      string
 	modeScriptID      string
 	loadedThemes      map[string]bool
@@ -826,6 +840,29 @@ func (t *target) syncModelQuotas(forcePush bool) {
 	t.lastActivity = time.Now()
 }
 
+func (t *target) syncLedgerBrief(forcePush bool) {
+	if t.m == nil || t.m.metrics == nil {
+		return
+	}
+	brief := t.m.metrics.LedgerBrief()
+	if brief == nil {
+		return
+	}
+	if !forcePush && brief.Sig == t.lastLedgerSig {
+		return
+	}
+	b, err := shared.MarshalNoEscape(brief)
+	if err != nil {
+		return
+	}
+	t.send("Runtime.evaluate", map[string]any{
+		"expression":    "(window.__ag_set_ledger_brief && window.__ag_set_ledger_brief(" + string(b) + "))",
+		"returnByValue": false,
+	})
+	t.lastLedgerSig = brief.Sig
+	t.lastActivity = time.Now()
+}
+
 func (t *target) syncMetricsOpts(probeCids, forcePush bool) {
 	if t.isSwarm || !t.confirmed() {
 		return
@@ -839,6 +876,7 @@ func (t *target) syncMetricsOpts(probeCids, forcePush bool) {
 		return
 	}
 	t.syncModelQuotas(forcePush)
+	t.syncLedgerBrief(forcePush)
 	now := time.Now()
 	if probeCids || (len(t.activeCids) == 0 && (t.lastEmptyProbe.IsZero() || now.Sub(t.lastEmptyProbe) >= 15*time.Second)) {
 		res := t.send("Runtime.evaluate", map[string]any{"expression": watchedCascadeIdsExpr, "returnByValue": true})

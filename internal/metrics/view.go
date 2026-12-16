@@ -80,12 +80,23 @@ type SessionView struct {
 	TpsMed    float64 `json:"tpsMed"`
 }
 
+// HealthView 汇总当前会话的缓存命中异常与近期模型响应健康度
+type HealthView struct {
+	Level           string  `json:"level"`
+	CacheMissAlert  bool    `json:"cacheMissAlert,omitempty"`
+	CacheDropStreak int     `json:"cacheDropStreak,omitempty"`
+	RecentErrors    int     `json:"recentErrors,omitempty"`
+	RecentTTFT      float64 `json:"recentTtft,omitempty"`
+	Reason          string  `json:"reason,omitempty"`
+}
+
 type View struct {
 	CacheMode string      `json:"cacheMode"`
 	Last      CallView    `json:"last"`
 	Ctx       ContextView `json:"ctx"`
 	Turn      TurnView    `json:"turn"`
 	Session   SessionView `json:"session"`
+	Health    *HealthView `json:"health,omitempty"`
 	History   []CallView  `json:"history"`
 }
 
@@ -417,12 +428,95 @@ func BuildView(in viewInput) *View {
 	if in.cacheMode == "step" {
 		cacheMode = "step"
 	}
+	health := buildHealthView(valid, in.all)
 	return &View{
 		CacheMode: cacheMode,
 		Last:      last,
 		Ctx:       ctx,
 		Turn:      turn,
 		Session:   sess,
+		Health:    health,
 		History:   hist,
 	}
+}
+
+func buildHealthView(valid []GenItem, all []GenItem) *HealthView {
+	h := &HealthView{Level: "ok"}
+	n := len(valid)
+	if n == 0 {
+		return h
+	}
+
+	// 1. 检测尾部连续未命中缓存（仅对上下文 >= 2000 Token 的调用统计，避免冷启动首轮误报）
+	streak := 0
+	modelSwitched := false
+	lastModel := valid[n-1].ModelName
+	for i := n - 1; i >= 0 && streak < 6; i-- {
+		g := &valid[i]
+		if g.Ctx < 2000 {
+			break
+		}
+		if g.CacheRead > 0 {
+			break
+		}
+		streak++
+		if g.ModelName != "" && lastModel != "" && g.ModelName != lastModel {
+			modelSwitched = true
+		}
+	}
+	if !modelSwitched && streak > 0 && n-streak-1 >= 0 {
+		prev := valid[n-streak-1].ModelName
+		if prev != "" && lastModel != "" && prev != lastModel {
+			modelSwitched = true
+		}
+	}
+	h.CacheDropStreak = streak
+	if streak >= 2 {
+		h.CacheMissAlert = true
+	}
+
+	// 2. 检测最近 6 次原始生成中的 API 重试/报错次数
+	errStart := max(0, len(all)-6)
+	for i := errStart; i < len(all); i++ {
+		if all[i].apiFailure() {
+			h.RecentErrors++
+		}
+	}
+
+	// 3. 检测最近 3 次有效生成的平均首字延迟
+	ttftStart := max(0, n-3)
+	ttftSum := 0.0
+	ttftCnt := 0
+	for i := ttftStart; i < n; i++ {
+		if valid[i].TTFT > 0 {
+			ttftSum += valid[i].TTFT
+			ttftCnt++
+		}
+	}
+	if ttftCnt > 0 {
+		h.RecentTTFT = round2(ttftSum / float64(ttftCnt))
+	}
+
+	switch {
+	case h.RecentErrors >= 2:
+		h.Level = "bad"
+		h.Reason = "近期 API 重试偏多，建议切换备用模型"
+	case h.RecentTTFT >= 12:
+		h.Level = "bad"
+		h.Reason = "近期首字延迟偏高，当前模型可能拥堵"
+	case h.RecentErrors == 1:
+		h.Level = "warn"
+		h.Reason = "近期出现 API 重试波动"
+	case h.CacheMissAlert:
+		h.Level = "warn"
+		if modelSwitched {
+			h.Reason = "切换模型触发前缀缓存重建"
+		} else {
+			h.Reason = "连续未命中缓存，首字耗时与消耗偏高"
+		}
+	case h.RecentTTFT >= 6:
+		h.Level = "warn"
+		h.Reason = "近期首字响应偏慢"
+	}
+	return h
 }
