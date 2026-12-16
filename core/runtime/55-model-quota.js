@@ -3,6 +3,9 @@
     if (IS_SWARM_PLUGIN_FRAME) return;
 
     const EFFORT_BAR_CLASS = 'ag-model-effort-bar';
+    const MP_HIDDEN_ATTR = 'data-ag-mp-hidden';
+    const RE_USAGE_MENU_TEXT = /^(查看用量|view\s+usage)$/i;
+    const RE_UPGRADE_CARD_TEXT = /(google\s+ai\s+(pro|ultra)|higher\s+limits\s+on\s+ai|upgrade\s+to\s+ai|upgrade\s+for\s+highest|start\s+paid\s+pro|starter\s+quota|升级至\s*ai|升级\s*ai\s*(pro|ultra)|升级付费\s*pro|升级方案以享|入门配额)/i;
     const PILL_CTX_CLASS = 'ag-lm-ctx';
     const TOOLTIP_QUOTA_CLASS = 'ag-mp-quota-box';
     const TOOLTIP_VIAL_CLASS = 'ag-vial-col';
@@ -1061,6 +1064,59 @@
       updateSliderVisual(bar, currentIdx, isOrchestrator ? orchSubLabel : null);
     }
 
+    function hideModelPanelExtras(popup, modelItems) {
+      if (!popup || !modelItems || !modelItems.length) return;
+      const bar = popup.querySelector('.' + EFFORT_BAR_CLASS);
+      const containsProtected = (el) => {
+        if (!el || el === popup) return true;
+        if (bar && (el === bar || el.contains(bar))) return true;
+        for (let i = 0; i < modelItems.length; i++) {
+          if (el === modelItems[i] || el.contains(modelItems[i])) return true;
+        }
+        return false;
+      };
+      const hoistSafeBlock = (el) => {
+        let cur = el;
+        while (cur && cur.parentElement && cur.parentElement !== popup && !containsProtected(cur.parentElement)) {
+          cur = cur.parentElement;
+        }
+        return cur;
+      };
+
+      const candidates = popup.querySelectorAll('[role="menuitem"], button, a, div, section, footer');
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        if (!el || !el.isConnected || el.getAttribute(MP_HIDDEN_ATTR) === '1' || containsProtected(el)) continue;
+        const txt = readRawText(el);
+        if (!txt || txt.length > 160) continue;
+        if (RE_USAGE_MENU_TEXT.test(txt) || RE_UPGRADE_CARD_TEXT.test(txt)) {
+          const target = hoistSafeBlock(el);
+          if (target && !containsProtected(target) && target.getAttribute(MP_HIDDEN_ATTR) !== '1') {
+            target.setAttribute(MP_HIDDEN_ATTR, '1');
+          }
+        }
+      }
+
+      // 清理面板底部因隐藏冗余区块而残留的孤立分隔线
+      const seps = popup.querySelectorAll('[role="separator"], hr');
+      for (let i = 0; i < seps.length; i++) {
+        const sep = seps[i];
+        if (!sep || sep.getAttribute(MP_HIDDEN_ATTR) === '1') continue;
+        let hasVisibleAfter = false;
+        let sib = sep.nextElementSibling;
+        while (sib) {
+          if (sib.getAttribute(MP_HIDDEN_ATTR) !== '1') {
+            hasVisibleAfter = true;
+            break;
+          }
+          sib = sib.nextElementSibling;
+        }
+        if (!hasVisibleAfter || (bar && sep.previousElementSibling === bar)) {
+          sep.setAttribute(MP_HIDDEN_ATTR, '1');
+        }
+      }
+    }
+
     function scanModelMenus() {
       scanRaf = 0;
       if (!MODULES.metrics) return;
@@ -1094,6 +1150,7 @@
 
         if (modelItems.length > 0) {
           ensureEffortBar(popup, modelItems);
+          hideModelPanelExtras(popup, modelItems);
         }
       }
     }
@@ -1238,6 +1295,7 @@
         }
         try {
           document.querySelectorAll('[data-ag-conv-aura]').forEach((el) => el.removeAttribute('data-ag-conv-aura'));
+          document.querySelectorAll('[' + MP_HIDDEN_ATTR + ']').forEach((el) => el.removeAttribute(MP_HIDDEN_ATTR));
           document.querySelectorAll('.' + EFFORT_BAR_CLASS + ', .' + PILL_CTX_CLASS + ', .' + TOOLTIP_QUOTA_CLASS + ', .' + TOOLTIP_VIAL_CLASS + ', .' + CONV_AURA_ORB_CLASS).forEach((el) => el.remove());
           removeCompactToast();
           const tt = document.getElementById('ag-live-metrics-tooltip');

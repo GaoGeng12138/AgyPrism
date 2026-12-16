@@ -637,9 +637,14 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: color-mix(in srgb, var(--foreground, currentColor) 3.5%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--ag-accent, var(--primary, currentColor)) 5%,
+    var(--ag-tt-surface, color-mix(in srgb, var(--foreground, currentColor) 3.5%, transparent))
+  );
   border-radius: var(--ag-radius-menu, var(--ag-radius-card, 10px)) 0 0 var(--ag-radius-menu, var(--ag-radius-card, 10px));
   user-select: none;
+  transition: background-color 220ms ease;
 }
 
 .ag-vial-hd {
@@ -657,7 +662,7 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
 }
 
 .ag-vial-pct {
-  color: var(--foreground, currentColor);
+  color: var(--ag-accent, var(--foreground, currentColor));
   font-variant-numeric: tabular-nums;
 }
 
@@ -670,7 +675,7 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
 }
 
 .ag-vial-pct[data-level="compacted"] {
-  color: var(--ag-c-cp, var(--success, #10b981));
+  color: var(--ag-theme-c-cp, var(--ag-c-cp, var(--success, #10b981)));
 }
 
 .ag-vial-stage {
@@ -691,11 +696,11 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   overflow: hidden;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--foreground, currentColor) 10%, transparent) 0%,
-    color-mix(in srgb, var(--foreground, currentColor) 4%, transparent) 45%,
-    color-mix(in srgb, var(--foreground, currentColor) 12%, transparent) 100%
+    color-mix(in srgb, var(--ag-accent, var(--foreground, currentColor)) 11%, var(--ag-tt-track, transparent)) 0%,
+    color-mix(in srgb, var(--foreground, currentColor) 4%, transparent) 46%,
+    color-mix(in srgb, var(--ag-accent, var(--foreground, currentColor)) 13%, var(--ag-tt-track, transparent)) 100%
   );
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 1px 4px color-mix(in srgb, var(--foreground, #000000) 10%, transparent), 0 2px 10px rgba(0, 0, 0, 0.18);
 }
 
 .ag-vial-liquid {
@@ -704,30 +709,56 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   right: 2px;
   bottom: 2px;
   border-radius: 6px 6px 999px 999px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ag-accent, var(--primary, #38bdf8)) 92%, #ffffff 18%) 0%,
-    var(--ag-accent, var(--primary, #3b82f6)) 52%,
-    color-mix(in srgb, var(--ag-accent, var(--primary, #2563eb)) 70%, #000000 28%) 100%
+  background: var(
+    --theme-vial-liquid-bg,
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--ag-accent, var(--primary, #38bdf8)) 74%, #ffffff 26%) 0%,
+      var(--ag-accent, var(--primary, #3b82f6)) 46%,
+      color-mix(
+        in srgb,
+        var(--ag-theme-c-cache, var(--ag-accent, var(--primary, #2563eb))) 76%,
+        var(--background, #000000) 24%
+      ) 100%
+    )
   );
-  transition: height 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 12px var(--theme-vial-glow, color-mix(in srgb, var(--ag-accent, var(--primary, #3b82f6)) 34%, transparent));
+  transition: height 320ms cubic-bezier(0.22, 1, 0.36, 1), background 260ms ease, box-shadow 260ms ease;
   overflow: hidden;
 }
 
 .ag-vial-tube[data-level="mid"] .ag-vial-liquid {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--warning, #f59e0b) 92%, #ffffff 18%), var(--warning, #f59e0b));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--warning, #f59e0b) 78%, #ffffff 22%) 0%,
+    var(--warning, #f59e0b) 52%,
+    color-mix(in srgb, var(--warning, #f59e0b) 74%, var(--background, #000000) 26%) 100%
+  );
+  box-shadow: 0 0 12px color-mix(in srgb, var(--warning, #f59e0b) 34%, transparent);
 }
 
 .ag-vial-tube[data-level="low"] .ag-vial-liquid {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--error, #ef4444) 92%, #ffffff 18%), var(--error, #ef4444));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--error, var(--destructive, #ef4444)) 78%, #ffffff 22%) 0%,
+    var(--error, var(--destructive, #ef4444)) 52%,
+    color-mix(in srgb, var(--error, var(--destructive, #ef4444)) 74%, var(--background, #000000) 26%) 100%
+  );
+  box-shadow: 0 0 12px color-mix(in srgb, var(--error, var(--destructive, #ef4444)) 36%, transparent);
 }
 
 .ag-vial-tube[data-level="compacted"] .ag-vial-liquid {
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--ag-c-cp, var(--success, #10b981)) 92%, #ffffff 18%),
-    var(--ag-c-cp, var(--success, #10b981))
+    color-mix(in srgb, var(--ag-theme-c-cp, var(--ag-c-cp, var(--success, #10b981))) 78%, #ffffff 22%) 0%,
+    var(--ag-theme-c-cp, var(--ag-c-cp, var(--success, #10b981))) 52%,
+    color-mix(
+      in srgb,
+      var(--ag-theme-c-cp, var(--ag-c-cp, var(--success, #10b981))) 74%,
+      var(--background, #000000) 26%
+    ) 100%
   );
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ag-theme-c-cp, var(--ag-c-cp, var(--success, #10b981))) 34%, transparent);
 }
 
 .ag-vial-meniscus {
@@ -737,8 +768,13 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   top: 0;
   height: 5px;
   border-radius: 999px;
-  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.12) 72%, transparent 100%);
-  opacity: 0.85;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, #ffffff 82%, var(--ag-accent, #ffffff) 18%) 0%,
+    rgba(255, 255, 255, 0.14) 72%,
+    transparent 100%
+  );
+  opacity: 0.88;
 }
 
 .ag-vial-bubbles i {
@@ -747,7 +783,7 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   width: 2.5px;
   height: 2.5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
+  background: color-mix(in srgb, #ffffff 78%, var(--ag-accent, #ffffff) 22%);
   animation: ag-vial-bubble-rise 2.6s ease-in infinite;
 }
 
@@ -942,6 +978,11 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   white-space: nowrap;
 }
 
+/* 模型选择菜单：隐藏原生的「查看用量」与底部升级方案卡片（遥测开启时由 AgyPrism 接管） */
+[data-ag-mp-hidden="1"] {
+  display: none !important;
+}
+
 /* 模型选择菜单：单实例胶囊滑轨（适配 AgyPrism 主题配色与浅深色） */
 .ag-model-effort-bar {
   margin: 6px 6px 4px;
@@ -1005,11 +1046,11 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   background-size: 240% 100%;
   background-image: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--ag-accent, #3b82f6) 80%, #6366f1),
-    var(--ag-accent, #8b5cf6),
-    color-mix(in srgb, var(--ag-accent, #3b82f6) 80%, #6366f1)
+    color-mix(in srgb, var(--ag-accent, var(--primary, #3b82f6)) 82%, var(--background, #111318)),
+    var(--ag-accent, var(--primary, #3b82f6)),
+    color-mix(in srgb, var(--ag-accent, var(--primary, #3b82f6)) 82%, var(--background, #111318))
   );
-  transition: width 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 160ms cubic-bezier(0.22, 1, 0.36, 1), background-image 240ms ease;
   overflow: hidden;
   pointer-events: none;
 }
@@ -1048,13 +1089,16 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   pointer-events: none;
 }
 
-/* 4 种推理程度差异化配色、流光速度与星尘能量 */
+/* 4 种推理程度：全部由当前主题色板变量驱动，随主题/明暗/变体同步贴合 */
 .ag-model-effort-bar[data-effort="low"] .ag-me-fill {
-  background-image: linear-gradient(
-    90deg,
-    #38bdf8 0%,
-    color-mix(in srgb, var(--ag-accent, #60a5fa) 55%, #38bdf8) 50%,
-    #38bdf8 100%
+  background-image: var(
+    --theme-effort-low-bg,
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--ag-accent, var(--primary, #3b82f6)) 72%, var(--background, #111318)) 0%,
+      color-mix(in srgb, var(--ag-theme-c-cache, var(--ag-accent, var(--primary, #3b82f6))) 68%, var(--ag-accent, var(--primary, #3b82f6))) 50%,
+      color-mix(in srgb, var(--ag-accent, var(--primary, #3b82f6)) 72%, var(--background, #111318)) 100%
+    )
   );
   animation: ag-effort-flow 4.5s linear infinite;
 }
@@ -1070,12 +1114,15 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
 }
 
 .ag-model-effort-bar[data-effort="medium"] .ag-me-fill {
-  background-image: linear-gradient(
-    90deg,
-    #6366f1 0%,
-    var(--ag-accent, #ec4899) 45%,
-    #f59e0b 78%,
-    #6366f1 100%
+  background-image: var(
+    --theme-effort-medium-bg,
+    linear-gradient(
+      90deg,
+      var(--ag-theme-c-cache, var(--ag-accent, var(--primary, #3b82f6))) 0%,
+      var(--ag-accent, var(--primary, #3b82f6)) 46%,
+      var(--ag-theme-c-fresh, var(--ag-theme-c-curve, var(--ag-accent, var(--primary, #3b82f6)))) 78%,
+      var(--ag-theme-c-cache, var(--ag-accent, var(--primary, #3b82f6))) 100%
+    )
   );
   animation: ag-effort-flow 2.8s linear infinite;
 }
@@ -1091,13 +1138,16 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
 }
 
 .ag-model-effort-bar[data-effort="high"] .ag-me-fill {
-  background-image: linear-gradient(
-    90deg,
-    #8b5cf6 0%,
-    var(--ag-accent, #f97316) 35%,
-    #fbbf24 68%,
-    #fde047 85%,
-    #8b5cf6 100%
+  background-image: var(
+    --theme-effort-high-bg,
+    linear-gradient(
+      90deg,
+      var(--ag-accent, var(--primary, #3b82f6)) 0%,
+      var(--ag-theme-c-think, var(--ag-accent, var(--primary, #3b82f6))) 36%,
+      var(--ag-theme-c-curve, var(--ag-theme-c-fresh, var(--ag-accent, var(--primary, #3b82f6)))) 68%,
+      color-mix(in srgb, var(--ag-accent, var(--primary, #3b82f6)) 72%, #ffffff 28%) 86%,
+      var(--ag-accent, var(--primary, #3b82f6)) 100%
+    )
   );
   animation: ag-effort-flow 1.7s linear infinite;
 }
@@ -1113,18 +1163,21 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
 }
 
 .ag-model-effort-bar[data-effort="high"] .ag-me-knob {
-  box-shadow: 0 0 10px color-mix(in srgb, var(--warning, #fbbf24) 65%, transparent), 0 2px 6px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ag-accent, var(--primary, #3b82f6)) 65%, transparent), 0 2px 6px rgba(0, 0, 0, 0.32);
 }
 
 .ag-model-effort-bar[data-effort="xhigh"] .ag-me-fill {
-  background-image: linear-gradient(
-    90deg,
-    #38bdf8 0%,
-    #8b5cf6 24%,
-    var(--ag-accent, #ec4899) 50%,
-    #f59e0b 74%,
-    #ef4444 90%,
-    #38bdf8 100%
+  background-image: var(
+    --theme-effort-xhigh-bg,
+    linear-gradient(
+      90deg,
+      var(--ag-theme-c-cache, var(--ag-accent, var(--primary, #3b82f6))) 0%,
+      var(--ag-accent, var(--primary, #3b82f6)) 26%,
+      var(--ag-theme-c-think, var(--ag-accent, var(--primary, #3b82f6))) 52%,
+      var(--ag-theme-c-resp, var(--ag-theme-c-curve, var(--ag-accent, var(--primary, #3b82f6)))) 76%,
+      var(--ag-theme-c-mcp, var(--ag-theme-c-fresh, var(--ag-accent, var(--primary, #3b82f6)))) 92%,
+      var(--ag-theme-c-cache, var(--ag-accent, var(--primary, #3b82f6))) 100%
+    )
   );
   animation: ag-effort-flow 1.05s linear infinite;
 }
@@ -1140,7 +1193,7 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
 }
 
 .ag-model-effort-bar[data-effort="xhigh"] .ag-me-knob {
-  box-shadow: 0 0 14px color-mix(in srgb, var(--ag-accent, #ef4444) 80%, transparent), 0 0 6px rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--ag-theme-c-curve, var(--ag-accent, #3b82f6)) 80%, transparent), 0 0 6px rgba(255, 255, 255, 0.65);
 }
 
 @keyframes ag-effort-flow {
@@ -1249,13 +1302,16 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
       rgba(255, 255, 255, 0.02) 10px,
       rgba(255, 255, 255, 0.02) 22px
     ),
-    linear-gradient(
-      90deg,
-      #1e3a8a 0%,
-      #38bdf8 22%,
-      #a855f7 48%,
-      var(--ag-accent, #f97316) 72%,
-      #38bdf8 100%
+    var(
+      --theme-effort-orch-bg,
+      linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--ag-theme-c-cache, var(--ag-accent, #3b82f6)) 78%, var(--background, #0b1020)) 0%,
+        var(--ag-accent, var(--primary, #38bdf8)) 26%,
+        var(--ag-theme-c-think, var(--ag-accent, #a855f7)) 52%,
+        var(--ag-theme-c-curve, var(--ag-theme-c-fresh, var(--ag-accent, #f97316))) 76%,
+        color-mix(in srgb, var(--ag-theme-c-cache, var(--ag-accent, #3b82f6)) 78%, var(--background, #0b1020)) 100%
+      )
     );
   animation: ag-effort-flow 3.6s linear infinite;
 }
