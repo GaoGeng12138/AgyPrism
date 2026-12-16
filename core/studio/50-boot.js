@@ -166,18 +166,13 @@
         });
     }
 
-    const autoControls = [byId('ag-st-autoupd-sw'), byId('ag-st-top-autoupd')];
-    for (let i = 0; i < autoControls.length; i++) {
-      const ctl = autoControls[i];
-      if (!ctl) continue;
-      ctl.addEventListener('click', () => {
-        if (!st.settingsLoaded || ctl.disabled) return;
-        const next = !ctl.classList.contains('is-on');
-        for (let j = 0; j < autoControls.length; j++) {
-          if (!autoControls[j]) continue;
-          autoControls[j].classList.toggle('is-on', next);
-          autoControls[j].setAttribute('aria-checked', next ? 'true' : 'false');
-        }
+    const autoSw = byId('ag-st-autoupd-sw');
+    if (autoSw) {
+      autoSw.addEventListener('click', () => {
+        if (!st.settingsLoaded || autoSw.disabled) return;
+        const next = !autoSw.classList.contains('is-on');
+        autoSw.classList.toggle('is-on', next);
+        autoSw.setAttribute('aria-checked', next ? 'true' : 'false');
         saveSettingsPatch({ autoUpdate: next }).then((ok) => {
           if (!ok) return;
           showToast(next ? '已开启自动检查与自动更新' : '已关闭自动更新', false);
@@ -359,20 +354,14 @@
       }, { passive: true });
     }
 
-    const updBtns = [byId('ag-st-upd-btn'), byId('ag-st-top-upd-btn')];
-    for (let i = 0; i < updBtns.length; i++) {
-      if (updBtns[i]) {
-        updBtns[i].addEventListener('click', () => {
-          if (updBtns[i].disabled) return;
-          triggerStudioUpdateAction();
-        });
-      }
+    const updBtn = byId('ag-st-upd-btn');
+    if (updBtn) {
+      updBtn.addEventListener('click', () => {
+        if (updBtn.disabled) return;
+        triggerStudioUpdateAction();
+      });
     }
 
-    const topIssueBtn = dom.topIssueBtn || byId('ag-st-top-issue-btn');
-    if (topIssueBtn) {
-      topIssueBtn.addEventListener('click', () => openStudioIssue('new'));
-    }
     const issueNewBtn = dom.issueNewBtn || byId('ag-st-issue-new-btn');
     if (issueNewBtn) {
       issueNewBtn.addEventListener('click', () => openStudioIssue('new'));
@@ -783,7 +772,7 @@
       (versionMeta &&
         typeof versionMeta.getAttribute === 'function' &&
         String(versionMeta.getAttribute('content') || '').trim()) ||
-      '0.5.3';
+      '0.5.4';
     const app = new mcpSdk.App({ name: 'AgyPrism Studio', version: studioVersion }, {}, { autoResize: false });
     mcpApp = app;
 

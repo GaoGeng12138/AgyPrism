@@ -595,52 +595,7 @@
     tabs.appendChild(tabGallery);
     tabs.appendChild(tabSettings);
 
-    // 顶栏右侧快捷区：自动更新勾选 + 检查更新 + GitHub Issue 问题反馈入口
-    const topActions = createEl('div', 'ag-st-topbar-actions');
-
-    const topAutoChk = createEl('button', 'ag-st-chk ag-st-top-hide-sm');
-    topAutoChk.id = 'ag-st-top-autoupd';
-    topAutoChk.type = 'button';
-    topAutoChk.setAttribute('role', 'checkbox');
-    topAutoChk.setAttribute('aria-checked', 'false');
-    topAutoChk.setAttribute('aria-label', '自动更新');
-    topAutoChk.title = '开启后后台自动检查 GitHub 新版本并热更新插件';
-    const topChkBox = createEl('span', 'ag-st-chk-box');
-    topChkBox.setAttribute('aria-hidden', 'true');
-    const topChkSvg = createSvgEl('svg', { width: '10', height: '10', viewBox: '0 0 12 12', fill: 'none', 'aria-hidden': 'true' });
-    if (topChkSvg) {
-      topChkSvg.appendChild(createSvgEl('path', { d: 'M2.3 6.2L4.9 8.8L9.8 3.5', stroke: 'currentColor', 'stroke-width': '1.85', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
-      topChkBox.appendChild(topChkSvg);
-    }
-    topAutoChk.appendChild(topChkBox);
-    topAutoChk.appendChild(createEl('span', 'ag-st-chk-label', '自动更新'));
-
-    const topUpdBtn = createEl('button', 'ag-st-top-btn');
-    topUpdBtn.id = 'ag-st-top-upd-btn';
-    topUpdBtn.type = 'button';
-    topUpdBtn.title = '立即检查 GitHub Releases 最新版本';
-    topUpdBtn.textContent = '检查更新';
-
-    const topIssueBtn = createEl('button', 'ag-st-top-btn');
-    topIssueBtn.id = 'ag-st-top-issue-btn';
-    topIssueBtn.type = 'button';
-    topIssueBtn.title = '遇到问题或有新想法？前往 GitHub Issues 提问题';
-    const topIssueIcon = createEl('span', 'ag-st-btn-icon');
-    const topIssueSvg = createSvgEl('svg', { width: '13', height: '13', viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' });
-    if (topIssueSvg) {
-      topIssueSvg.appendChild(createSvgEl('circle', { cx: '8', cy: '8', r: '6.2', stroke: 'currentColor', 'stroke-width': '1.3' }));
-      topIssueSvg.appendChild(createSvgEl('circle', { cx: '8', cy: '8', r: '1.35', fill: 'currentColor' }));
-      topIssueIcon.appendChild(topIssueSvg);
-    }
-    topIssueBtn.appendChild(topIssueIcon);
-    topIssueBtn.appendChild(createEl('span', '', '提 Issue'));
-
-    topActions.appendChild(topAutoChk);
-    topActions.appendChild(topUpdBtn);
-    topActions.appendChild(topIssueBtn);
-
     topInner.appendChild(tabs);
-    topInner.appendChild(topActions);
     topbar.appendChild(topInner);
 
     const scroller = createEl('div', 'ag-st-scroll');
@@ -1501,9 +1456,6 @@
     dom.qualitySeg = qualitySeg;
     dom.qualityNote = qualityNote;
     dom.autoSw = byId('ag-st-autoupd-sw');
-    dom.topAutoChk = topAutoChk;
-    dom.topUpdBtn = topUpdBtn;
-    dom.topIssueBtn = topIssueBtn;
     dom.issueListBtn = issueListBtn;
     dom.issueNewBtn = issueNewBtn;
     dom.masterSw = masterSw;
