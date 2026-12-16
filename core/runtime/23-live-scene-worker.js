@@ -110,6 +110,7 @@
     };
 
     var mode = 'light';
+    var isDark = false;
     var reducedMotion = false;
     var needsCanvasResize = false;
     var needsSceneResize = true;
@@ -627,7 +628,7 @@
       gl.uniform1f(uniformLoc(entry, 'uDpr'), sceneDpr * scale);
       gl.uniform2f(uniformLoc(entry, 'uMouse'), 0.5, 0.5);
       gl.uniform1f(uniformLoc(entry, 'uAct'), 0);
-      gl.uniform1f(uniformLoc(entry, 'uDark'), mode === 'dark' ? 1 : 0);
+      gl.uniform1f(uniformLoc(entry, 'uDark'), isDark ? 1 : 0);
       gl.uniform1f(uniformLoc(entry, 'uQuality'), cfg.quality);
       for (var k in uni) gl.uniform1f(uniformLoc(entry, k), uni[k]);
       var unit = 0;
@@ -707,7 +708,7 @@
       gl.uniform1f(uniformLoc(entry, 'uDpr'), sceneDpr);
       gl.uniform2f(uniformLoc(entry, 'uMouse'), mappedPtr[0], mappedPtr[1]);
       gl.uniform1f(uniformLoc(entry, 'uAct'), effAct);
-      gl.uniform1f(uniformLoc(entry, 'uDark'), mode === 'dark' ? 1 : 0);
+      gl.uniform1f(uniformLoc(entry, 'uDark'), isDark ? 1 : 0);
       gl.uniform1f(uniformLoc(entry, 'uQuality'), cfg.quality);
       for (var k in uni) gl.uniform1f(uniformLoc(entry, k), uni[k]);
       var unit = 0;
@@ -1181,7 +1182,8 @@
           if (typeof msg.framing.focalY === 'number') cfg.focalY = msg.framing.focalY;
         }
         canvas = msg.canvas;
-        mode = msg.mode === 'dark' ? 'dark' : 'light';
+        mode = typeof msg.mode === 'string' && msg.mode.trim() ? msg.mode.trim() : 'light';
+        isDark = typeof msg.isDark === 'boolean' ? msg.isDark : mode === 'dark';
         reducedMotion = Boolean(msg.reducedMotion);
         paused = Boolean(msg.paused);
         shaders[mode] = msg.shaders || {};
@@ -1273,7 +1275,8 @@
         }
         if (!running || msg.forceDraw || !shown || sceneDirty || blurDirty || presentDirty) startLoop();
       } else if (msg.type === 'mode') {
-        mode = msg.mode === 'dark' ? 'dark' : 'light';
+        mode = typeof msg.mode === 'string' && msg.mode.trim() ? msg.mode.trim() : 'light';
+        isDark = typeof msg.isDark === 'boolean' ? msg.isDark : mode === 'dark';
         applyLayoutMsg(msg.layout);
         applyPrefsMsg(msg.prefs);
         if (msg.shaders) {

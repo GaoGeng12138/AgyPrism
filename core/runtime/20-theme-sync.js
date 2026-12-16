@@ -67,6 +67,28 @@
     return (manifest.variants[0] && manifest.variants[0].key) || '';
   }
 
+  function resolveEffectiveThemeMode(id, hostMode, variant) {
+    if (variant) {
+      const vmManifest = findThemeManifest(id);
+      if (vmManifest && Array.isArray(vmManifest.variants)) {
+        for (let vi = 0; vi < vmManifest.variants.length; vi++) {
+          const vItem = vmManifest.variants[vi];
+          if (vItem && vItem.key === variant && (vItem.mode === PRESETS.LIGHT || vItem.mode === PRESETS.DARK)) {
+            return vItem.mode;
+          }
+        }
+      }
+    } else {
+      // 标准明暗双模式主题在 Studio 显式选中「浅色」或「深色」时，通过 themeSettings[id].variant 持久化明暗覆盖。
+      const ov = (themeSettingsMap && themeSettingsMap[id]) || {};
+      const savedMode = typeof ov.variant === 'string' ? ov.variant.trim() : '';
+      if (savedMode === PRESETS.LIGHT || savedMode === PRESETS.DARK) {
+        return savedMode;
+      }
+    }
+    return hostMode;
+  }
+
   function applyThemeBackdropPrefs(id, mode, emitEvent) {
     const root = document.documentElement;
     if (!root || MODULES.theme === false) return;
@@ -205,15 +227,20 @@
       pendingForceBroadcast = false;
       applyThemePack(resolveThemeId(prefs.theme.trim()), false);
     } else if (backdropUpdated && MODULES.theme !== false && !isNativeThemeYieldActive()) {
-      const curMode = detectThemeMode();
-      const nextVar = resolveThemeVariant(activeThemeId, curMode);
+      const curHostMode = detectThemeMode();
+      const nextVar = resolveThemeVariant(activeThemeId, curHostMode);
+      const nextMode = resolveEffectiveThemeMode(activeThemeId, curHostMode, nextVar);
       const prevVar = document.documentElement.getAttribute('data-ag-theme-variant') || '';
-      if (nextVar !== prevVar) {
+      const prevModeAttr = document.documentElement.getAttribute('data-ag-theme-mode') || '';
+      if (nextVar !== prevVar || nextMode !== prevModeAttr) {
         applyThemePack(activeThemeId, false);
       }
     }
     if (backdropUpdated && MODULES.theme !== false && !isNativeThemeYieldActive()) {
-      applyThemeBackdropPrefs(activeThemeId, detectThemeMode(), true);
+      const curHostMode = detectThemeMode();
+      const curVar = resolveThemeVariant(activeThemeId, curHostMode);
+      const effectiveMode = resolveEffectiveThemeMode(activeThemeId, curHostMode, curVar);
+      applyThemeBackdropPrefs(activeThemeId, effectiveMode, true);
     }
   };
 
@@ -683,8 +710,7 @@
     try {
       const id = resolveThemeId(themeId || activeThemeId);
       const explicitMode = detectExplicitThemeMode();
-      const mode = explicitMode || PRESETS.LIGHT;
-      const shouldWriteModeAttrs = Boolean(document.body || explicitMode !== null);
+      const hostMode = explicitMode || PRESETS.LIGHT;
       const nativeYield = isNativeThemeYieldActive();
 
       const prevTheme = document.documentElement.getAttribute('data-ag-theme');
@@ -692,7 +718,9 @@
       const prevMode = document.documentElement.getAttribute('data-ag-theme-mode');
       const prevVariant = document.documentElement.getAttribute('data-ag-theme-variant') || '';
       const prevNativeYield = document.documentElement.getAttribute('data-ag-native-theme') === 'active';
-      const variant = nativeYield ? '' : resolveThemeVariant(id, mode);
+      const variant = nativeYield ? '' : resolveThemeVariant(id, hostMode);
+      const mode = nativeYield ? hostMode : resolveEffectiveThemeMode(id, hostMode, variant);
+      const shouldWriteModeAttrs = Boolean(document.body || explicitMode !== null || mode !== hostMode);
       const hasCss = hasLoadedThemeCss(id);
       const canLazyLoad = !hasCss && !nativeYield && typeof window.__agRequestTheme === 'function';
 
@@ -876,8 +904,10 @@
       unmountActiveThemeHook();
       clearSceneArtResidue();
     } else {
-      const curMode = detectThemeMode();
-      syncThemeHook(activeThemeId, curMode, resolveThemeVariant(activeThemeId, curMode));
+      const curHostMode = detectThemeMode();
+      const curVariant = resolveThemeVariant(activeThemeId, curHostMode);
+      const curMode = resolveEffectiveThemeMode(activeThemeId, curHostMode, curVariant);
+      syncThemeHook(activeThemeId, curMode, curVariant);
     }
   }
 

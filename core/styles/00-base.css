@@ -35,6 +35,14 @@ html[data-ag-theme]:not([data-ag-native-theme="active"]) {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
+  &[data-ag-theme-mode="light"] {
+    color-scheme: light !important;
+  }
+
+  &[data-ag-theme-mode="dark"] {
+    color-scheme: dark !important;
+  }
+
   & body,
   & body[data-agy-font],
   & body[data-agy-font="google-sans"] {

@@ -9,7 +9,8 @@ import (
 // Tailwind aliases at the same scope to avoid inheriting a stale root color.
 // Only the main window needs the extra Onyx selectors.
 func nativeVariantSelectors(themeID, variant string, onyx bool) string {
-	root := fmt.Sprintf(`html[data-ag-theme=%q][data-ag-theme-variant=%q]`, themeID, variant)
+	// 重复一次 data-ag-theme-variant 属性选择器以提升特异性，确保多变体主题在宿主 .dark/.light 兜底规则下稳定胜出。
+	root := fmt.Sprintf(`html[data-ag-theme=%q][data-ag-theme-variant=%q][data-ag-theme-variant]`, themeID, variant)
 	selectors := []string{root, root + " body", root + " body[data-agy-theme]"}
 	if onyx {
 		selectors = append(selectors, root+` body[data-agy-theme][data-newux-theme="onyx"]`)

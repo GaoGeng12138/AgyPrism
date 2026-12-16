@@ -338,7 +338,8 @@
     body.appendChild(copy);
 
     // Bottom: Real-rendered Light & Dark (or Theme Variants) side-by-side preview thumbnails
-    const thumbs = createEl('div', 'ag-st-thumbs' + (modeSpecs.length >= 4 ? ' is-4' : ''));
+    const thumbGridClass = modeSpecs.length >= 5 ? ' is-5' : modeSpecs.length >= 4 ? ' is-4' : '';
+    const thumbs = createEl('div', 'ag-st-thumbs' + thumbGridClass);
     const thumbBtns = [];
 
     function setCardPreview(nextMode, persistActiveVariant) {
@@ -360,12 +361,17 @@
           StudioSceneEngine.attach(mainCanvas, id, m, true, true, true, true);
         }
       }
-      if (persistActiveVariant && hasCustomVariants && (id === st.activeTheme || id === st.committedTheme)) {
-        syncRootVariantAttr(id, m);
-        scheduleAccentContrast();
-        const tsPatch = Object.create(null);
-        tsPatch[id] = { variant: m };
-        saveSettingsPatch({ themeSettings: tsPatch });
+      if (persistActiveVariant) {
+        st.explicitCardModes[id] = m;
+        if (id === st.activeTheme || id === st.committedTheme) {
+          if (hasCustomVariants) {
+            syncRootVariantAttr(id, m);
+            scheduleAccentContrast();
+          }
+          const tsPatch = Object.create(null);
+          tsPatch[id] = { variant: m };
+          saveSettingsPatch({ themeSettings: tsPatch });
+        }
       }
     }
 
@@ -559,7 +565,21 @@
     const canApplyVisual = isStudioThemeEnabled();
     const selectedThemeObj = findThemeEntry(id);
     const hasCustomVariants = Boolean(selectedThemeObj && Array.isArray(selectedThemeObj.variants) && selectedThemeObj.variants.length > 0);
-    const chosenVariant = hasCustomVariants ? resolveThemeVariantKey(selectedThemeObj, st.cardModes[id], st.mode) : '';
+    const resolvedCardMode = resolveThemeVariantKey(selectedThemeObj, st.cardModes[id], st.mode);
+    const savedExistingVariant = Boolean(
+      st.settings &&
+      st.settings.config &&
+      st.settings.config.themeSettings &&
+      st.settings.config.themeSettings[id] &&
+      typeof st.settings.config.themeSettings[id].variant === 'string' &&
+      st.settings.config.themeSettings[id].variant.trim()
+    );
+    const shouldPersistVariant =
+      hasCustomVariants ||
+      Boolean(st.explicitCardModes[id]) ||
+      resolvedCardMode !== st.mode ||
+      savedExistingVariant;
+    const chosenVariant = shouldPersistVariant ? resolvedCardMode : '';
     const savePayload = { theme: id };
     if (chosenVariant) {
       const tsPatch = Object.create(null);

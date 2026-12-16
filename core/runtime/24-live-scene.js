@@ -1271,6 +1271,7 @@
               type: 'init',
               canvas: offscreen,
               mode: initMode,
+              isDark: initMode === 'dark' ? true : initMode === 'light' ? false : hostDark,
               premultiplyAlpha: Boolean(spec.premultiplyAlpha),
               staticIdle: STATIC_IDLE,
               staticScale: initStaticScale,
@@ -1358,6 +1359,7 @@
             {
               type: 'mode',
               mode: nextMode,
+              isDark: nextMode === 'dark' ? true : nextMode === 'light' ? false : hostDark,
               layout: curLayout,
               prefs: freshPrefs,
               shaders: nextShaders,

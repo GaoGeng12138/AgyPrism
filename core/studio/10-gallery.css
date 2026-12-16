@@ -784,16 +784,23 @@
   gap: 6px;
 }
 
-.ag-st-thumbs.is-4 .ag-st-thumb {
+.ag-st-thumbs.is-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ag-st-thumbs.is-4 .ag-st-thumb,
+.ag-st-thumbs.is-5 .ag-st-thumb {
   aspect-ratio: 4 / 3;
   border-radius: 6px;
 }
 
-.ag-st-thumbs.is-4 .ag-st-thumb-tag {
+.ag-st-thumbs.is-4 .ag-st-thumb-tag,
+.ag-st-thumbs.is-5 .ag-st-thumb-tag {
   left: 4px;
   bottom: 4px;
-  padding: 0 4.5px;
-  font-size: 9.5px;
+  padding: 0 4px;
+  font-size: 9px;
 }
 
 .ag-st-thumb {

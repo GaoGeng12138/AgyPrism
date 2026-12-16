@@ -285,7 +285,7 @@ func hostModeBlocks(themeID, mode string, m ModePalette) string {
 
 func hostVariantBlocks(themeID, variant string, m ModePalette) string {
 	sel := nativeVariantSelectors(themeID, variant, true)
-	telSel := fmt.Sprintf(`html[data-ag-theme="%s"][data-ag-theme-variant="%s"] #ag-live-metrics-tooltip`, themeID, variant)
+	telSel := fmt.Sprintf(`html[data-ag-theme="%s"][data-ag-theme-variant="%s"][data-ag-theme-variant] #ag-live-metrics-tooltip`, themeID, variant)
 	return hostScopedBlocks(sel, telSel, inferModeIsDark(m), m)
 }
 

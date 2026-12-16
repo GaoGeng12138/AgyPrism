@@ -5,6 +5,7 @@
     tab: 'gallery',
     mode: 'light',
     cardModes: Object.create(null),
+    explicitCardModes: Object.create(null),
     activeTheme: '',
     committedTheme: '',
     themes: [],
@@ -532,7 +533,19 @@
     const list = getThemeVariants(themeObj);
     const hasExplicitVariants = Boolean(themeObj && Array.isArray(themeObj.variants) && themeObj.variants.length > 0);
     if (!hasExplicitVariants) {
-      return preferredKey === 'dark' || (!preferredKey && fallbackMode === 'dark') ? 'dark' : 'light';
+      if (preferredKey === 'light' || preferredKey === 'dark') return preferredKey;
+      const tid = themeObj && themeObj.id;
+      const savedMode =
+        tid &&
+        st.settings &&
+        st.settings.config &&
+        st.settings.config.themeSettings &&
+        st.settings.config.themeSettings[tid] &&
+        typeof st.settings.config.themeSettings[tid].variant === 'string'
+          ? st.settings.config.themeSettings[tid].variant.trim()
+          : '';
+      if (savedMode === 'light' || savedMode === 'dark') return savedMode;
+      return fallbackMode === 'dark' ? 'dark' : 'light';
     }
     if (preferredKey && findThemeVariant(themeObj, preferredKey)) {
       return preferredKey;
