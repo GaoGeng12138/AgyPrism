@@ -3,8 +3,10 @@
 package daemon
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,7 +32,7 @@ var darwinWatchedFiles = [...]string{
 
 // startConfigWatcher watches directories and known config files via macOS kqueue (EVFILT_VNODE)
 // so both atomic renames and in-place edits trigger Sync immediately without tight polling.
-func startConfigWatcher(dirs []string, onChange func(), extraFiles ...string) (func(), bool) {
+func startConfigWatcher(dirs []watchDirSpec, onChange func(), extraFiles ...string) (func(), bool) {
 	const vnodeMask = unix.NOTE_WRITE |
 		unix.NOTE_EXTEND |
 		unix.NOTE_ATTRIB |
@@ -102,12 +104,12 @@ func startConfigWatcher(dirs []string, onChange func(), extraFiles ...string) (f
 		return true
 	}
 
-	for _, dir := range dirs {
-		if dir == "" || seen[dir] {
+	for _, spec := range dirs {
+		if spec.path == "" || seen[spec.path] {
 			continue
 		}
-		seen[dir] = true
-		watchDir(dir)
+		seen[spec.path] = true
+		watchDir(spec.path)
 	}
 	if len(dirToFD) == 0 {
 		_ = unix.Close(stopPipe[0])
@@ -131,40 +133,58 @@ func startConfigWatcher(dirs []string, onChange func(), extraFiles ...string) (f
 		watchedNames = append(watchedNames, name)
 	}
 
-	// Watch requested directories (including user/ created after startup), known config files,
-	// and user/themes/<id>/ folders directly, because kqueue directory vnodes do not fire on in-place file writes.
+	watchFile := func(p string) {
+		if _, already := fileFDs[p]; already {
+			return
+		}
+		fd, oErr := unix.Open(p, unix.O_EVTONLY|unix.O_CLOEXEC, 0)
+		if oErr != nil {
+			return
+		}
+		if kErr := registerFD(fd, unix.EVFILT_VNODE, vnodeMask); kErr != nil {
+			_ = unix.Close(fd)
+			return
+		}
+		fileFDs[p] = fd
+		fdToFile[fd] = p
+	}
+
+	// Watch requested directories (including user/ created after startup and recursive trees),
+	// plus file vnodes directly because kqueue directory vnodes do not fire on in-place file writes.
 	syncFileWatches := func() {
-		for _, dir := range dirs {
-			watchDir(dir)
-			if filepath.Base(filepath.Clean(dir)) == "user" {
-				themesRoot := filepath.Join(dir, "themes")
-				if watchDir(themesRoot) {
-					if subs, rErr := os.ReadDir(themesRoot); rErr == nil {
-						for _, e := range subs {
-							if e.IsDir() {
-								watchDir(filepath.Join(themesRoot, e.Name()))
-							}
-						}
-					}
-				}
+		recursiveDirs := map[string]bool{}
+		for _, spec := range dirs {
+			if !spec.recursive {
+				watchDir(spec.path)
+				continue
 			}
+			_ = filepath.WalkDir(spec.path, func(p string, d fs.DirEntry, wErr error) error {
+				if wErr != nil || !d.IsDir() {
+					return nil
+				}
+				if p != spec.path && strings.HasPrefix(d.Name(), ".") {
+					return filepath.SkipDir
+				}
+				if watchDir(p) {
+					recursiveDirs[p] = true
+				}
+				return nil
+			})
 		}
 		for dir := range dirToFD {
+			if recursiveDirs[dir] {
+				if entries, rErr := os.ReadDir(dir); rErr == nil {
+					for _, e := range entries {
+						if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+							continue
+						}
+						watchFile(filepath.Join(dir, e.Name()))
+					}
+				}
+				continue
+			}
 			for _, name := range watchedNames {
-				p := filepath.Join(dir, name)
-				if _, already := fileFDs[p]; already {
-					continue
-				}
-				fd, oErr := unix.Open(p, unix.O_EVTONLY|unix.O_CLOEXEC, 0)
-				if oErr != nil {
-					continue
-				}
-				if kErr := registerFD(fd, unix.EVFILT_VNODE, vnodeMask); kErr != nil {
-					_ = unix.Close(fd)
-					continue
-				}
-				fileFDs[p] = fd
-				fdToFile[fd] = p
+				watchFile(filepath.Join(dir, name))
 			}
 		}
 	}

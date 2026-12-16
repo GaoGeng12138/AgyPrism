@@ -4,8 +4,6 @@ package daemon
 
 import (
 	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,9 +11,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// startConfigWatcher watches directories holding config.json/custom.css/state.json via Win32
-// change notifications so external edits trigger Sync immediately without tight polling.
-func startConfigWatcher(dirs []string, onChange func(), _ ...string) (func(), bool) {
+// startConfigWatcher watches directories holding config.json/custom.css/state.json and optional --core-dir
+// via Win32 change notifications so external edits trigger Sync immediately without tight polling.
+func startConfigWatcher(dirs []watchDirSpec, onChange func(), _ ...string) (func(), bool) {
 	const notifyMask = windows.FILE_NOTIFY_CHANGE_FILE_NAME |
 		windows.FILE_NOTIFY_CHANGE_DIR_NAME |
 		windows.FILE_NOTIFY_CHANGE_LAST_WRITE |
@@ -30,36 +28,38 @@ func startConfigWatcher(dirs []string, onChange func(), _ ...string) (func(), bo
 
 	handles := []windows.Handle{stopEv}
 	handleDirs := []string{""}
-	wantedDirs := make([]string, 0, len(dirs))
-	seen := map[string]bool{}
-	for _, dir := range dirs {
-		if dir == "" || seen[dir] {
+	wantedDirs := make([]watchDirSpec, 0, len(dirs))
+	seen := map[string]int{}
+	for _, spec := range dirs {
+		if spec.path == "" {
 			continue
 		}
-		seen[dir] = true
-		wantedDirs = append(wantedDirs, dir)
+		if idx, exists := seen[spec.path]; exists {
+			if spec.recursive {
+				wantedDirs[idx].recursive = true
+			}
+			continue
+		}
+		seen[spec.path] = len(wantedDirs)
+		wantedDirs = append(wantedDirs, spec)
 	}
 	watched := map[string]bool{}
 	syncDirWatches := func() {
-		for _, dir := range wantedDirs {
-			if watched[dir] || len(handles) >= maxWaitObjects {
+		for _, spec := range wantedDirs {
+			if watched[spec.path] || len(handles) >= maxWaitObjects {
 				continue
 			}
-			fi, statErr := os.Stat(dir)
+			fi, statErr := os.Stat(spec.path)
 			if statErr != nil || !fi.IsDir() {
 				continue
 			}
-			// Watch user/ recursively so drop-in user/themes/<id>/* edits wake Sync immediately,
-			// while keeping rootDir non-recursive so logs/sidecar.log writes never cause wake loops.
-			base := strings.ToLower(filepath.Base(filepath.Clean(dir)))
-			watchSubtree := base == "user" || base == "themes"
-			h, fErr := windows.FindFirstChangeNotification(dir, watchSubtree, notifyMask)
+			h, fErr := windows.FindFirstChangeNotification(spec.path, spec.recursive, notifyMask)
 			if fErr != nil || h == windows.InvalidHandle {
 				continue
 			}
 			handles = append(handles, h)
-			handleDirs = append(handleDirs, dir)
-			watched[dir] = true
+			handleDirs = append(handleDirs, spec.path)
+			watched[spec.path] = true
 		}
 	}
 	syncDirWatches()

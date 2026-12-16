@@ -128,11 +128,17 @@ func portFileStatSig(path string) string {
 	return strconv.FormatInt(fi.ModTime().UnixNano(), 10) + ":" + strconv.FormatInt(fi.Size(), 10)
 }
 
+// watchDirSpec describes a watched directory and whether subdirectories are included.
+type watchDirSpec struct {
+	path      string
+	recursive bool
+}
+
 // startPortFileWatcher watches the parent directories of DevToolsActivePort files and fires
 // onChange only when a DevToolsActivePort file itself is created, removed, or modified.
 func startPortFileWatcher(endpoints []bundle.Endpoint, onChange func()) (func(), bool) {
 	portFiles := make([]string, 0, len(endpoints))
-	dirs := make([]string, 0, len(endpoints))
+	dirs := make([]watchDirSpec, 0, len(endpoints))
 	extraFiles := make([]string, 0, len(endpoints))
 	seenFile := map[string]bool{}
 	seenDir := map[string]bool{}
@@ -147,7 +153,7 @@ func startPortFileWatcher(endpoints []bundle.Endpoint, onChange func()) (func(),
 		dir := filepath.Dir(pf)
 		if dir != "" && !seenDir[dir] {
 			seenDir[dir] = true
-			dirs = append(dirs, dir)
+			dirs = append(dirs, watchDirSpec{path: dir})
 		}
 		if base := filepath.Base(pf); base != "" && base != "." && !seenBase[base] {
 			seenBase[base] = true
@@ -473,7 +479,15 @@ func Run(opts Options) {
 		if userDir := ctrl.UserDir(); userDir != "" {
 			_ = os.MkdirAll(userDir, 0o700)
 		}
-		stopWatch, watching = startConfigWatcher([]string{ctrl.UserDir(), opts.RootDir}, func() {
+		// Keep rootDir non-recursive so logs/sidecar.log writes never cause wake loops.
+		watchDirs := []watchDirSpec{
+			{path: ctrl.UserDir(), recursive: true},
+			{path: opts.RootDir, recursive: false},
+		}
+		if coreDir := strings.TrimSpace(opts.Source.Dir); coreDir != "" {
+			watchDirs = append(watchDirs, watchDirSpec{path: coreDir, recursive: true})
+		}
+		stopWatch, watching = startConfigWatcher(watchDirs, func() {
 			select {
 			case syncNow <- struct{}{}:
 			default:

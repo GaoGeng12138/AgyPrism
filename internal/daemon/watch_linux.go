@@ -3,8 +3,10 @@
 package daemon
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -12,9 +14,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// startConfigWatcher watches directories holding config.json/custom.css/state.json and user/themes/<id>/
-// via Linux inotify so external edits trigger Sync immediately without tight polling.
-func startConfigWatcher(dirs []string, onChange func(), _ ...string) (func(), bool) {
+// startConfigWatcher watches directories holding config.json/custom.css/state.json, user/themes/<id>/,
+// and optional --core-dir trees via Linux inotify so external edits trigger Sync immediately.
+func startConfigWatcher(dirs []watchDirSpec, onChange func(), _ ...string) (func(), bool) {
 	const mask = unix.IN_CLOSE_WRITE |
 		unix.IN_MOVED_TO |
 		unix.IN_CREATE |
@@ -45,20 +47,21 @@ func startConfigWatcher(dirs []string, onChange func(), _ ...string) (func(), bo
 		}
 	}
 	syncDirWatches := func() {
-		for _, dir := range dirs {
-			addWatch(dir, true)
-			if filepath.Base(filepath.Clean(dir)) != "user" {
+		for _, spec := range dirs {
+			if !spec.recursive {
+				addWatch(spec.path, true)
 				continue
 			}
-			themesRoot := filepath.Join(dir, "themes")
-			addWatch(themesRoot, true)
-			if subs, rErr := os.ReadDir(themesRoot); rErr == nil {
-				for _, e := range subs {
-					if e.IsDir() {
-						addWatch(filepath.Join(themesRoot, e.Name()), true)
-					}
+			_ = filepath.WalkDir(spec.path, func(p string, d fs.DirEntry, wErr error) error {
+				if wErr != nil || !d.IsDir() {
+					return nil
 				}
-			}
+				if p != spec.path && strings.HasPrefix(d.Name(), ".") {
+					return filepath.SkipDir
+				}
+				addWatch(p, true)
+				return nil
+			})
 		}
 	}
 	syncDirWatches()
