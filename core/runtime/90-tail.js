@@ -38,6 +38,7 @@
       initThemeHooks();
     } else {
       document.documentElement.removeAttribute('data-ag-theme');
+      document.documentElement.removeAttribute('data-ag-theme-variant');
       document.documentElement.removeAttribute('data-ag-preset');
       document.documentElement.removeAttribute('data-ag-theme-mode');
       document.documentElement.removeAttribute('data-ag-icon-pack');

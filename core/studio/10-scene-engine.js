@@ -270,9 +270,25 @@
       return Boolean(t && t.source === 'user');
     }
 
+    function normalizeSceneMode(themeId, mode) {
+      const themeObj = findThemeObj(themeId);
+      if (themeObj && Array.isArray(themeObj.variants) && themeObj.variants.length > 0) {
+        return resolveThemeVariantKey(themeObj, mode, st.mode);
+      }
+      return mode === 'dark' ? 'dark' : 'light';
+    }
+
+    function getSceneModeKeys(themeId) {
+      const themeObj = findThemeObj(themeId);
+      if (themeObj && Array.isArray(themeObj.variants) && themeObj.variants.length > 0) {
+        return themeObj.variants.map((v) => v.key);
+      }
+      return ['light', 'dark'];
+    }
+
     function syncSpecMode(themeId, mode, spec) {
       if (!spec || typeof spec.onMode !== 'function') return;
-      const m = mode === 'dark' ? 'dark' : 'light';
+      const m = normalizeSceneMode(themeId, mode);
       if (specLastMode[themeId] === m) return;
       specLastMode[themeId] = m;
       try { spec.onMode(m, specHookApis[themeId]); } catch (e) {}
@@ -294,13 +310,13 @@
         specs[themeId] = null;
         return null;
       }
-      const initMode = mode === 'dark' || mode === 'light' ? mode : st.mode === 'dark' ? 'dark' : 'light';
+      const initMode = normalizeSceneMode(themeId, mode || st.mode);
       let captured = null;
       const hookApi = {
         isMounted: () => !disposed && specs[themeId] === captured,
         requestSync: (reqMode) => {
           if (disposed || specs[themeId] !== captured) return;
-          const modes = reqMode === 'dark' || reqMode === 'light' ? [reqMode] : ['light', 'dark'];
+          const modes = reqMode ? [normalizeSceneMode(themeId, reqMode)] : getSceneModeKeys(themeId);
           for (let i = 0; i < modes.length; i++) {
             const m = modes[i];
             const k = themeId + ':' + m;
@@ -493,7 +509,7 @@
       g.uniform1f(uniformLoc(g, staticEntry, 'uDpr'), 1);
       g.uniform2f(uniformLoc(g, staticEntry, 'uMouse'), 0.5, 0.5);
       g.uniform1f(uniformLoc(g, staticEntry, 'uAct'), 0);
-      g.uniform1f(uniformLoc(g, staticEntry, 'uDark'), mode === 'dark' ? 1 : 0);
+      g.uniform1f(uniformLoc(g, staticEntry, 'uDark'), isThemeVariantDark(themeId, mode) ? 1 : 0);
       g.uniform1f(uniformLoc(g, staticEntry, 'uQuality'), qualityLevel);
       const uni = built.uni || {};
       for (const uk in uni) {
@@ -535,7 +551,7 @@
       const ctx = c.getContext('2d');
       if (!ctx) return null;
 
-      const dark = mode === 'dark';
+      const dark = isThemeVariantDark(themeId, mode);
       const noLiveScene = !themeObj || themeObj.hasScene === false;
       const rawSw =
         themeObj && themeObj.swatches && Array.isArray(themeObj.swatches[mode]) ? themeObj.swatches[mode] : [];
@@ -872,7 +888,7 @@
       g.uniform1f(uniformLoc(g, entry, 'uDpr'), 1);
       g.uniform2f(uniformLoc(g, entry, 'uMouse'), mouseX, mouseY);
       g.uniform1f(uniformLoc(g, entry, 'uAct'), actVal);
-      g.uniform1f(uniformLoc(g, entry, 'uDark'), mode === 'dark' ? 1 : 0);
+      g.uniform1f(uniformLoc(g, entry, 'uDark'), isThemeVariantDark(themeId, mode) ? 1 : 0);
       g.uniform1f(uniformLoc(g, entry, 'uQuality'), qualityLevel);
       const uni = built.uni || {};
       for (const uk in uni) {
@@ -1073,7 +1089,7 @@
 
     function enqueue(themeId, mode, highPriority, forceRedraw, fullRes, urgent) {
       if (disposed || !themeId) return;
-      const m = mode === 'dark' ? 'dark' : 'light';
+      const m = normalizeSceneMode(themeId, mode);
       const key = themeId + ':' + m;
       const wantFull = fullRes !== false;
       const hasFull = bitmapTier[key] === 'stage';
@@ -1157,7 +1173,7 @@
 
     function attach(canvasEl, themeId, mode, highPriority, bgOnly, fullRes, urgent) {
       if (!canvasEl || !themeId) return;
-      const m = mode === 'dark' ? 'dark' : 'light';
+      const m = normalizeSceneMode(themeId, mode);
       const key = themeId + ':' + m;
       const wantFull = fullRes !== false;
       const prevKey = canvasSubKey ? canvasSubKey.get(canvasEl) : canvasEl.__agSubKey;
@@ -1314,7 +1330,7 @@
     }
 
     function enqueuePreviewArt(themeId, mode, cleanChat, onReady) {
-      const m = mode === 'dark' ? 'dark' : 'light';
+      const m = normalizeSceneMode(themeId, mode);
       const baseKey = themeId + ':' + m;
       const cacheKey = cleanChat ? baseKey + ':clean' : baseKey;
       if (typeof onReady === 'function') {
@@ -1358,11 +1374,12 @@
       if (sourceBmp) {
         ctx.drawImage(sourceBmp, 0, 0, w, h);
       } else {
-        const sw = themeObj && themeObj.swatches && Array.isArray(themeObj.swatches[mode]) ? themeObj.swatches[mode] : [];
+        const isDk = isThemeVariantDark(themeObj, mode);
+        const sw = themeObj && themeObj.swatches && Array.isArray(themeObj.swatches[isDk ? 'dark' : 'light']) ? themeObj.swatches[isDk ? 'dark' : 'light'] : [];
         const grad = ctx.createLinearGradient(0, 0, w, h);
-        grad.addColorStop(0, sw[0] || (mode === 'dark' ? '#1a1e2e' : '#f0e6ec'));
-        grad.addColorStop(0.55, sw[3] || sw[2] || (mode === 'dark' ? '#2c3554' : '#d8c8de'));
-        grad.addColorStop(1, sw[1] || (mode === 'dark' ? '#121520' : '#f7eff3'));
+        grad.addColorStop(0, sw[0] || (isDk ? '#1a1e2e' : '#f0e6ec'));
+        grad.addColorStop(0.55, sw[3] || sw[2] || (isDk ? '#2c3554' : '#d8c8de'));
+        grad.addColorStop(1, sw[1] || (isDk ? '#121520' : '#f7eff3'));
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, w, h);
       }
@@ -1454,7 +1471,7 @@
     function renderBackdropPreview(targetCanvas, themeObj, mode, opts, onReady) {
       if (disposed || !targetCanvas || !themeObj || !themeObj.id) return false;
       const themeId = themeObj.id;
-      const m = mode === 'dark' ? 'dark' : 'light';
+      const m = normalizeSceneMode(themeId, mode);
       const baseKey = themeId + ':' + m;
       const spec = getSpec(themeId, m);
       const supportsCleanRender = Boolean(opts && opts.cleanChat && spec && typeof spec.prepass === 'function');

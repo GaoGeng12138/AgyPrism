@@ -3,6 +3,8 @@
   // ============================================================
 
   function resolveCardSubtitle(t, modeKey) {
+    const v = findThemeVariant(t, modeKey);
+    if (v && typeof v.subtitle === 'string' && v.subtitle.trim()) return v.subtitle.trim();
     const modeSub = t && t.sceneSubtitle && typeof t.sceneSubtitle[modeKey] === 'string' ? t.sceneSubtitle[modeKey].trim() : '';
     if (modeSub) return modeSub;
     if (t && typeof t.subtitle === 'string' && t.subtitle.trim()) return t.subtitle.trim();
@@ -10,11 +12,15 @@
   }
 
   function resolveStageBackdrop(t, modeKey) {
+    const v = findThemeVariant(t, modeKey);
+    if (v && typeof v.stageFallback === 'string' && v.stageFallback.trim()) return v.stageFallback.trim();
     const modeBg = t && t.stageFallback && typeof t.stageFallback[modeKey] === 'string' ? t.stageFallback[modeKey].trim() : '';
     if (modeBg) return modeBg;
-    const sw = t && t.swatches && Array.isArray(t.swatches[modeKey]) ? t.swatches[modeKey] : [];
+    const isDk = isThemeVariantDark(t, modeKey);
+    const swKey = isDk ? 'dark' : 'light';
+    const sw = t && t.swatches && Array.isArray(t.swatches[swKey]) ? t.swatches[swKey] : [];
     if (sw.length >= 2) return 'linear-gradient(145deg, ' + sw[0] + ' 0%, ' + sw[1] + ' 100%)';
-    return modeKey === 'dark' ? '#15161A' : '#F4F5F7';
+    return isDk ? '#15161A' : '#F4F5F7';
   }
 
   function createSvgEl(tag, attrs) {
@@ -262,7 +268,9 @@
     const themeEnabled = isStudioThemeEnabled();
     const active = themeEnabled && id !== '' && id === st.activeTheme;
     const queued = !themeEnabled && st.settingsLoaded && id !== '' && id === st.committedTheme;
-    const cardMode = st.cardModes[id] === 'dark' || st.cardModes[id] === 'light' ? st.cardModes[id] : st.mode;
+    const hasCustomVariants = Boolean(t && Array.isArray(t.variants) && t.variants.length > 0);
+    const modeSpecs = getThemeVariants(t);
+    const cardMode = resolveThemeVariantKey(t, st.cardModes[id], st.mode);
     st.cardModes[id] = cardMode;
 
     const displayName = (t && typeof t.name === 'string' && t.name.trim()) || id;
@@ -329,34 +337,38 @@
     }
     body.appendChild(copy);
 
-    // Bottom: Real-rendered Light & Dark side-by-side preview thumbnails
-    const thumbs = createEl('div', 'ag-st-thumbs');
+    // Bottom: Real-rendered Light & Dark (or Theme Variants) side-by-side preview thumbnails
+    const thumbs = createEl('div', 'ag-st-thumbs' + (modeSpecs.length >= 4 ? ' is-4' : ''));
     const thumbBtns = [];
 
-    function setCardPreview(nextMode) {
-      const m = nextMode === 'dark' ? 'dark' : 'light';
-      if (st.cardModes[id] === m) return;
-      st.cardModes[id] = m;
-      StudioSceneEngine.stopHover();
-      stage.setAttribute('data-scene-mode', m);
-      stage.style.setProperty('--st-stage-fallback', resolveStageBackdrop(t, m));
-      applyCustomStageFallbackVars(stage, t, m);
-      if (skel && typeof skel.__agSyncSlots === 'function') skel.__agSyncSlots(m);
-      subEl.textContent = resolveCardSubtitle(t, m);
-      for (let k = 0; k < thumbBtns.length; k++) {
-        const on = thumbBtns[k].getAttribute('data-thumb-mode') === m;
-        thumbBtns[k].classList.toggle('is-selected', on);
-        thumbBtns[k].setAttribute('aria-pressed', on ? 'true' : 'false');
+    function setCardPreview(nextMode, persistActiveVariant) {
+      const m = resolveThemeVariantKey(t, nextMode, st.mode);
+      if (st.cardModes[id] !== m) {
+        st.cardModes[id] = m;
+        StudioSceneEngine.stopHover();
+        stage.setAttribute('data-scene-mode', m);
+        stage.style.setProperty('--st-stage-fallback', resolveStageBackdrop(t, m));
+        applyCustomStageFallbackVars(stage, t, m);
+        if (skel && typeof skel.__agSyncSlots === 'function') skel.__agSyncSlots(m);
+        subEl.textContent = resolveCardSubtitle(t, m);
+        for (let k = 0; k < thumbBtns.length; k++) {
+          const on = thumbBtns[k].getAttribute('data-thumb-mode') === m;
+          thumbBtns[k].classList.toggle('is-selected', on);
+          thumbBtns[k].setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        if (mainCanvas) {
+          StudioSceneEngine.attach(mainCanvas, id, m, true, true, true, true);
+        }
       }
-      if (mainCanvas) {
-        StudioSceneEngine.attach(mainCanvas, id, m, true, true, true, true);
+      if (persistActiveVariant && hasCustomVariants && (id === st.activeTheme || id === st.committedTheme)) {
+        syncRootVariantAttr(id, m);
+        scheduleAccentContrast();
+        const tsPatch = Object.create(null);
+        tsPatch[id] = { variant: m };
+        saveSettingsPatch({ themeSettings: tsPatch });
       }
     }
 
-    const modeSpecs = [
-      { key: 'light', label: '浅色' },
-      { key: 'dark', label: '深色' }
-    ];
     for (let mIdx = 0; mIdx < modeSpecs.length; mIdx++) {
       const ms = modeSpecs[mIdx];
       const on = cardMode === ms.key;
@@ -376,7 +388,7 @@
 
       tb.addEventListener('click', (e) => {
         if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-        setCardPreview(ms.key);
+        setCardPreview(ms.key, true);
       });
 
       thumbBtns.push(tb);
@@ -545,13 +557,27 @@
     const styleEl = document.getElementById('ag-theme-pack');
     const prevCss = styleEl && typeof styleEl.textContent === 'string' ? styleEl.textContent : '';
     const canApplyVisual = isStudioThemeEnabled();
+    const selectedThemeObj = findThemeEntry(id);
+    const hasCustomVariants = Boolean(selectedThemeObj && Array.isArray(selectedThemeObj.variants) && selectedThemeObj.variants.length > 0);
+    const chosenVariant = hasCustomVariants ? resolveThemeVariantKey(selectedThemeObj, st.cardModes[id], st.mode) : '';
+    const savePayload = { theme: id };
+    if (chosenVariant) {
+      const tsPatch = Object.create(null);
+      tsPatch[id] = { variant: chosenVariant };
+      savePayload.themeSettings = tsPatch;
+    }
     if (st.settings && st.settings.config) {
       const nextCfg = cloneConfig(st.settings.config);
       nextCfg.theme = id;
+      if (chosenVariant) {
+        if (!nextCfg.themeSettings || typeof nextCfg.themeSettings !== 'object') nextCfg.themeSettings = Object.create(null);
+        nextCfg.themeSettings[id] = Object.assign({}, nextCfg.themeSettings[id] || {}, { variant: chosenVariant });
+      }
       st.settings = Object.assign({}, st.settings, { config: nextCfg });
     }
     if (canApplyVisual) {
       st.activeTheme = id;
+      syncRootVariantAttr(id, chosenVariant);
       syncGalleryActiveState();
       if (Object.prototype.hasOwnProperty.call(st.themeCssCache, id)) {
         if (document.documentElement) {
@@ -569,7 +595,7 @@
     const saveSeq = ++st.settingsSaveSeq;
     const run = () => {
       if (seq !== st.themeReqSeq) return;
-      return callBackend('studio_save_settings', { theme: id })
+      return callBackend('studio_save_settings', savePayload)
         .then((data) => {
           if (seq !== st.themeReqSeq) return;
           const resolvedTheme =

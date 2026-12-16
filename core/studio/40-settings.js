@@ -517,8 +517,11 @@
       closeBackdropPreview(true);
       return;
     }
-    const modeKey = st.mode === 'dark' ? 'dark' : 'light';
-    const isDark = modeKey === 'dark';
+    const hasCustomVariants = Boolean(manifest && Array.isArray(manifest.variants) && manifest.variants.length > 0);
+    const modeKey = hasCustomVariants
+      ? resolveThemeVariantKey(manifest, st.cardModes[manifest.id], st.mode)
+      : (st.mode === 'dark' ? 'dark' : 'light');
+    const isDark = hasCustomVariants ? isThemeVariantDark(manifest, modeKey) : modeKey === 'dark';
     const v = collectLiveBackdropValues(resolved);
 
     dom.previewStage.setAttribute('data-scene-theme', manifest.id);
@@ -529,7 +532,9 @@
     }
 
     if (dom.previewTitle) {
-      dom.previewTitle.textContent = (manifest.name || manifest.id) + ' · ' + (isDark ? '深色' : '浅色');
+      const vObj = hasCustomVariants ? findThemeVariant(manifest, modeKey) : null;
+      const modeLabel = vObj ? vObj.label : (isDark ? '深色' : '浅色');
+      dom.previewTitle.textContent = (manifest.name || manifest.id) + ' · ' + modeLabel;
     }
     if (dom.previewStyleBadge) {
       let badge = v.style;
@@ -994,6 +999,7 @@
       st.activeTheme = '';
       if (document.documentElement) {
         document.documentElement.removeAttribute('data-ag-theme');
+        document.documentElement.removeAttribute('data-ag-theme-variant');
       }
       st.themeCssReqSeq++;
       st.themeCssPendingId = '';
@@ -1010,6 +1016,7 @@
         if (document.documentElement) {
           document.documentElement.setAttribute('data-ag-theme', st.activeTheme);
         }
+        syncRootVariantAttr(st.activeTheme);
         if (incomingCss && (!cfgTheme || cfgTheme === st.activeTheme)) {
           cacheAndApplyThemeCss(st.activeTheme, incomingCss);
         } else {
@@ -1095,6 +1102,7 @@
         if (document.documentElement) {
           document.documentElement.setAttribute('data-ag-theme', active);
         }
+        syncRootVariantAttr(active);
         if (incomingCss) {
           cacheAndApplyThemeCss(active, incomingCss);
         } else {

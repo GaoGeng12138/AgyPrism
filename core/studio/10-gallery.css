@@ -779,6 +779,23 @@
   padding-top: 2px;
 }
 
+.ag-st-thumbs.is-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ag-st-thumbs.is-4 .ag-st-thumb {
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+}
+
+.ag-st-thumbs.is-4 .ag-st-thumb-tag {
+  left: 4px;
+  bottom: 4px;
+  padding: 0 4.5px;
+  font-size: 9.5px;
+}
+
 .ag-st-thumb {
   position: relative;
   display: block;

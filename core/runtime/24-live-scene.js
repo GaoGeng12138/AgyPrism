@@ -181,7 +181,13 @@
       };
     }
 
-    let mode = safeCtx.mode === 'dark' ? 'dark' : 'light';
+    let hostDark = safeCtx.mode === 'dark';
+    let mode = (typeof safeCtx.variant === 'string' && safeCtx.variant.trim()) || (hostDark ? 'dark' : 'light');
+    function isDarkMode() {
+      if (mode === 'dark') return true;
+      if (mode === 'light') return false;
+      return hostDark;
+    }
     let mounted = false;
     let domObserver = null;
     let bodyAttrObserver = null;
@@ -1664,7 +1670,7 @@
                 gl.uniform1f(uniformLoc(se, 'uDpr'), sceneDpr * scale);
                 gl.uniform2f(uniformLoc(se, 'uMouse'), 0.5, 0.5);
                 gl.uniform1f(uniformLoc(se, 'uAct'), 0);
-                gl.uniform1f(uniformLoc(se, 'uDark'), mode === 'dark' ? 1 : 0);
+                gl.uniform1f(uniformLoc(se, 'uDark'), isDarkMode() ? 1 : 0);
                 gl.uniform1f(uniformLoc(se, 'uQuality'), sceneQualityLevel);
                 for (const k in built.uni) gl.uniform1f(uniformLoc(se, k), built.uni[k]);
                 let u = 0;
@@ -1704,7 +1710,7 @@
           gl.uniform1f(uniformLoc(entry, 'uDpr'), sceneDpr);
           gl.uniform2f(uniformLoc(entry, 'uMouse'), mapped[0], mapped[1]);
           gl.uniform1f(uniformLoc(entry, 'uAct'), effAct);
-          gl.uniform1f(uniformLoc(entry, 'uDark'), mode === 'dark' ? 1 : 0);
+          gl.uniform1f(uniformLoc(entry, 'uDark'), isDarkMode() ? 1 : 0);
           gl.uniform1f(uniformLoc(entry, 'uQuality'), sceneQualityLevel);
           for (const k in built.uni) gl.uniform1f(uniformLoc(entry, k), built.uni[k]);
           let unit = 0;
@@ -2613,9 +2619,14 @@
       }
     }
 
-    function update(next) {
+    function update(next, nextVariant) {
       const prevMode = mode;
-      if (next === 'dark' || next === 'light') mode = next;
+      if (next === 'dark' || next === 'light') hostDark = next === 'dark';
+      if (typeof nextVariant === 'string' && nextVariant.trim()) {
+        mode = nextVariant.trim();
+      } else if (next === 'dark' || next === 'light') {
+        mode = next;
+      }
       if (mode !== prevMode) paletteRgbCacheKey = '';
       if (typeof spec.onMode === 'function') {
         try { spec.onMode(mode, api); } catch (e) {}

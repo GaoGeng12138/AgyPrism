@@ -500,3 +500,85 @@
       syncAccentContrast();
     });
   }
+
+  function findThemeEntry(id) {
+    if (!id || !Array.isArray(st.themes)) return null;
+    for (let i = 0; i < st.themes.length; i++) {
+      if (st.themes[i] && st.themes[i].id === id) return st.themes[i];
+    }
+    return null;
+  }
+
+  function getThemeVariants(themeObj) {
+    if (themeObj && Array.isArray(themeObj.variants) && themeObj.variants.length > 0) {
+      return themeObj.variants;
+    }
+    return [
+      { key: 'light', label: '浅色', mode: 'light' },
+      { key: 'dark', label: '深色', mode: 'dark' }
+    ];
+  }
+
+  function findThemeVariant(themeObj, key) {
+    if (!key) return null;
+    const list = getThemeVariants(themeObj);
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && list[i].key === key) return list[i];
+    }
+    return null;
+  }
+
+  function resolveThemeVariantKey(themeObj, preferredKey, fallbackMode) {
+    const list = getThemeVariants(themeObj);
+    const hasExplicitVariants = Boolean(themeObj && Array.isArray(themeObj.variants) && themeObj.variants.length > 0);
+    if (!hasExplicitVariants) {
+      return preferredKey === 'dark' || (!preferredKey && fallbackMode === 'dark') ? 'dark' : 'light';
+    }
+    if (preferredKey && findThemeVariant(themeObj, preferredKey)) {
+      return preferredKey;
+    }
+    const tid = themeObj && themeObj.id;
+    const saved =
+      tid &&
+      st.settings &&
+      st.settings.config &&
+      st.settings.config.themeSettings &&
+      st.settings.config.themeSettings[tid] &&
+      typeof st.settings.config.themeSettings[tid].variant === 'string'
+        ? st.settings.config.themeSettings[tid].variant.trim()
+        : '';
+    if (saved && findThemeVariant(themeObj, saved)) {
+      return saved;
+    }
+    const targetMode = fallbackMode === 'dark' ? 'dark' : 'light';
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && list[i].mode === targetMode) return list[i].key;
+    }
+    return (list[0] && list[0].key) || targetMode;
+  }
+
+  function isThemeVariantDark(themeIdOrObj, modeOrVariant) {
+    if (modeOrVariant === 'dark') return true;
+    if (modeOrVariant === 'light') return false;
+    const themeObj = typeof themeIdOrObj === 'string' ? findThemeEntry(themeIdOrObj) : themeIdOrObj;
+    const v = findThemeVariant(themeObj, modeOrVariant);
+    if (v) return v.mode === 'dark';
+    return st.mode === 'dark';
+  }
+
+  function syncRootVariantAttr(themeId, explicitVariant) {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const root = document.documentElement;
+    if (!themeId) {
+      root.removeAttribute('data-ag-theme-variant');
+      return;
+    }
+    const themeObj = findThemeEntry(themeId);
+    if (!themeObj || !Array.isArray(themeObj.variants) || themeObj.variants.length === 0) {
+      root.removeAttribute('data-ag-theme-variant');
+      return;
+    }
+    const key = resolveThemeVariantKey(themeObj, explicitVariant || st.cardModes[themeId], st.mode);
+    if (key) root.setAttribute('data-ag-theme-variant', key);
+    else root.removeAttribute('data-ag-theme-variant');
+  }

@@ -40,6 +40,33 @@
     } catch (e) {}
   }
 
+  function findThemeManifest(id) {
+    if (!id) return null;
+    for (let i = 0; i < THEMES.length; i++) {
+      if (THEMES[i] && THEMES[i].id === id) return THEMES[i];
+    }
+    return null;
+  }
+
+  function resolveThemeVariant(id, mode) {
+    const manifest = findThemeManifest(id);
+    if (!manifest || !Array.isArray(manifest.variants) || manifest.variants.length === 0) {
+      return '';
+    }
+    const ov = (themeSettingsMap && themeSettingsMap[id]) || {};
+    const saved = typeof ov.variant === 'string' ? ov.variant.trim() : '';
+    if (saved) {
+      for (let i = 0; i < manifest.variants.length; i++) {
+        if (manifest.variants[i] && manifest.variants[i].key === saved) return saved;
+      }
+    }
+    const targetMode = mode === 'dark' ? 'dark' : 'light';
+    for (let i = 0; i < manifest.variants.length; i++) {
+      if (manifest.variants[i] && manifest.variants[i].mode === targetMode) return manifest.variants[i].key;
+    }
+    return (manifest.variants[0] && manifest.variants[0].key) || '';
+  }
+
   function applyThemeBackdropPrefs(id, mode, emitEvent) {
     const root = document.documentElement;
     if (!root || MODULES.theme === false) return;
@@ -177,6 +204,13 @@
       pendingThemeId = '';
       pendingForceBroadcast = false;
       applyThemePack(resolveThemeId(prefs.theme.trim()), false);
+    } else if (backdropUpdated && MODULES.theme !== false && !isNativeThemeYieldActive()) {
+      const curMode = detectThemeMode();
+      const nextVar = resolveThemeVariant(activeThemeId, curMode);
+      const prevVar = document.documentElement.getAttribute('data-ag-theme-variant') || '';
+      if (nextVar !== prevVar) {
+        applyThemePack(activeThemeId, false);
+      }
     }
     if (backdropUpdated && MODULES.theme !== false && !isNativeThemeYieldActive()) {
       applyThemeBackdropPrefs(activeThemeId, detectThemeMode(), true);
@@ -479,7 +513,7 @@
     }
   }
 
-  function syncThemeHook(id, mode) {
+  function syncThemeHook(id, mode, variant) {
     if (!themeHooksReady || !document.body) return;
     const prev = window.__ag_active_theme_state;
     const manifest = findThemeManifest(id);
@@ -494,12 +528,14 @@
     const sameVersion = Boolean(prev && prev.patchVersion === PATCH_VERSION);
     const curHookChunkRev = themeHookRevs[id] || 0;
     const sameChunk = Boolean(prev && (prev.chunkRev || 0) === curHookChunkRev);
+    const normVariant = variant || '';
     if (prev && prev.id === id && sameVersion && sameChunk && prev.status !== 'failed' && (prev.hook || !hasFactory)) {
-      if (prev.mode !== mode) {
+      if (prev.mode !== mode || (prev.variant || '') !== normVariant) {
         prev.mode = mode;
+        prev.variant = normVariant;
         if (prev.hook && typeof prev.hook.update === 'function') {
           try {
-            prev.hook.update(mode);
+            prev.hook.update(mode, normVariant);
           } catch (e) {
             prev.status = 'failed';
             prev.error = e && e.message ? String(e.message) : String(e);
@@ -525,6 +561,7 @@
     const nextState = {
       id,
       mode,
+      variant: normVariant,
       status: hasFactory ? 'mounted' : 'none',
       error: null,
       hook: null,
@@ -537,6 +574,7 @@
         inst = factory({
           id,
           mode,
+          variant: normVariant,
           root: document.documentElement,
           body: document.body,
           isPluginFrame: IS_SWARM_PLUGIN_FRAME,
@@ -615,6 +653,7 @@
       window.__ag_native_theme_active = false;
       try {
         document.documentElement.removeAttribute('data-ag-theme');
+        document.documentElement.removeAttribute('data-ag-theme-variant');
         document.documentElement.removeAttribute('data-ag-preset');
         document.documentElement.removeAttribute('data-ag-theme-mode');
         document.documentElement.removeAttribute('data-ag-native-theme');
@@ -651,7 +690,9 @@
       const prevTheme = document.documentElement.getAttribute('data-ag-theme');
       const prevPreset = document.documentElement.getAttribute('data-ag-preset');
       const prevMode = document.documentElement.getAttribute('data-ag-theme-mode');
+      const prevVariant = document.documentElement.getAttribute('data-ag-theme-variant') || '';
       const prevNativeYield = document.documentElement.getAttribute('data-ag-native-theme') === 'active';
+      const variant = nativeYield ? '' : resolveThemeVariant(id, mode);
       const hasCss = hasLoadedThemeCss(id);
       const canLazyLoad = !hasCss && !nativeYield && typeof window.__agRequestTheme === 'function';
 
@@ -696,8 +737,20 @@
         if (prevTheme !== null) {
           document.documentElement.removeAttribute('data-ag-theme');
         }
-      } else if (prevTheme !== id) {
-        document.documentElement.setAttribute('data-ag-theme', id);
+        if (prevVariant) {
+          document.documentElement.removeAttribute('data-ag-theme-variant');
+        }
+      } else {
+        if (prevTheme !== id) {
+          document.documentElement.setAttribute('data-ag-theme', id);
+        }
+        if (variant) {
+          if (prevVariant !== variant) {
+            document.documentElement.setAttribute('data-ag-theme-variant', variant);
+          }
+        } else if (prevVariant) {
+          document.documentElement.removeAttribute('data-ag-theme-variant');
+        }
       }
       if (shouldWriteModeAttrs) {
         if (prevPreset !== mode) {
@@ -745,7 +798,7 @@
         clearSceneArtResidue();
       } else {
         applyThemeBackdropPrefs(id, mode, false);
-        syncThemeHook(id, mode);
+        syncThemeHook(id, mode, variant);
       }
 
       if (IS_SWARM_PLUGIN_FRAME && document.documentElement) {
@@ -758,6 +811,7 @@
 
       const themeChanged = prevTheme !== targetThemeAttr;
       const modeChanged = shouldWriteModeAttrs && (prevMode !== mode || prevPreset !== mode);
+      const variantChanged = prevVariant !== variant;
       const nativeYieldChanged = prevNativeYield !== nativeYield;
       if (modeChanged && !IS_SWARM_PLUGIN_FRAME && typeof window.__agSyncHostThemeMode === 'function') {
         try {
@@ -765,7 +819,7 @@
         } catch (e) {}
       }
       const needsTitleBarSync = !titleBarSynced && Boolean(document.body);
-      if (themeChanged || modeChanged || nativeYieldChanged || cssUpdated) {
+      if (themeChanged || modeChanged || variantChanged || nativeYieldChanged || cssUpdated) {
         syncTitleBarOverlay(mode === 'dark');
         if (!IS_SWARM_PLUGIN_FRAME) {
           broadcastThemeToFrames(null, id, mode);
@@ -773,7 +827,7 @@
             const manifest = THEMES.find((t) => t && t.id === id) || null;
             const ev =
               typeof CustomEvent === 'function'
-                ? new CustomEvent('agyprism:theme-changed', { detail: { theme: id, mode, manifest, nativeYield } })
+                ? new CustomEvent('agyprism:theme-changed', { detail: { theme: id, mode, variant, manifest, nativeYield } })
                 : null;
             if (ev && typeof window.dispatchEvent === 'function') window.dispatchEvent(ev);
           } catch (e) {}
@@ -822,7 +876,8 @@
       unmountActiveThemeHook();
       clearSceneArtResidue();
     } else {
-      syncThemeHook(activeThemeId, detectThemeMode());
+      const curMode = detectThemeMode();
+      syncThemeHook(activeThemeId, curMode, resolveThemeVariant(activeThemeId, curMode));
     }
   }
 
