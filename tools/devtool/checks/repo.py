@@ -30,6 +30,7 @@ ALLOWED_ROOT_ENTRIES: Set[str] = {
     ".env.example",
     ".gitattributes",
     ".gitignore",
+    "AGENTS.md",
     "assets.go",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
