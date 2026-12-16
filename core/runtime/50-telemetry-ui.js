@@ -396,6 +396,9 @@
     if (tt.__agRaw === html) return false;
     tt.__agRaw = html;
     tt.innerHTML = html;
+    if (typeof window.__ag_refresh_pill_quota === 'function') {
+      window.__ag_refresh_pill_quota();
+    }
     return true;
   }
 
@@ -1152,6 +1155,24 @@
       isStreaming
     });
     ps.lastSnap = snap;
+    if (typeof advanceTaskNotifyTracker === 'function' && !window.__AG_DISABLE_TASK_NOTIFY__) {
+      const focused =
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        (typeof document.hasFocus !== 'function' || document.hasFocus());
+      ps.notifyTracker = advanceTaskNotifyTracker(ps.notifyTracker, {
+        now,
+        cid: curCid,
+        isExecuting: snap.isExecuting,
+        isWaitingUser: snap.isWaitingUser,
+        waitingFor: snap.waitingFor,
+        visualState: snap.visualState,
+        windowFocused: focused
+      });
+      if (ps.notifyTracker && ps.notifyTracker.event) {
+        dispatchTaskAlert(ps.notifyTracker.event);
+      }
+    }
 
     const hasData = Boolean(payloadView(m));
     const hasActiveStatus = Boolean(
@@ -1678,7 +1699,45 @@
     } catch (e) {}
   }
 
+  let _taskAlertTimer = 0;
+  function clearTaskAlertToast() {
+    if (_taskAlertTimer) {
+      clearTimeout(_taskAlertTimer);
+      _taskAlertTimer = 0;
+    }
+    const el = document.getElementById('ag-task-alert-toast');
+    if (el) el.remove();
+  }
+
+  function dispatchTaskAlert(ev) {
+    if (!ev || !ev.title) return;
+    let sentNative = false;
+    try {
+      if (typeof Notification === 'function' && Notification.permission === 'granted') {
+        const n = new Notification(ev.title, { body: ev.body || '', silent: false });
+        n.onclick = () => {
+          try {
+            window.focus();
+            n.close();
+          } catch (e) {}
+        };
+        sentNative = true;
+      }
+    } catch (e) {}
+    if (!sentNative && document.body) {
+      clearTaskAlertToast();
+      const toast = document.createElement('div');
+      toast.id = 'ag-task-alert-toast';
+      toast.className = 'ag-mq-toast';
+      toast.setAttribute('data-ag-no-i18n', '1');
+      toast.textContent = ev.title + (ev.body ? ' · ' + ev.body : '');
+      document.body.appendChild(toast);
+      _taskAlertTimer = setTimeout(clearTaskAlertToast, 6000);
+    }
+  }
+
   window.__ag_cleanup_fns.push(() => {
+    clearTaskAlertToast();
     window.removeEventListener('popstate', _onPopState);
     document.removeEventListener('visibilitychange', _onVisibility);
     window.removeEventListener('online', _onNetworkChange);

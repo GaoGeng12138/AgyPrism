@@ -378,6 +378,104 @@
       chipClass,
       noteHtml,
       noteClass,
-      shouldStartWaitTimer: Boolean(isExecuting || isStreamUnconnected)
+      shouldStartWaitTimer: Boolean(isExecuting || isStreamUnconnected || isWaitingUser)
+    };
+  }
+
+  const TASK_NOTIFY_DEFAULTS = Object.freeze({
+    LONG_TASK_SEC: 20,
+    APPROVAL_WAIT_SEC: 5,
+    COOLDOWN_MS: 8000
+  });
+
+  // 纯函数状态机：追踪长任务完成、等待审批与异常中断提醒，不依赖 DOM/window。
+  function advanceTaskNotifyTracker(
+    prev,
+    {
+      now = Date.now(),
+      cid = '',
+      isExecuting = false,
+      isWaitingUser = false,
+      waitingFor = '',
+      visualState = 'ready',
+      windowFocused = true,
+      limits = TASK_NOTIFY_DEFAULTS
+    } = {}
+  ) {
+    const cfg = !limits || limits === TASK_NOTIFY_DEFAULTS ? TASK_NOTIFY_DEFAULTS : Object.assign({}, TASK_NOTIFY_DEFAULTS, limits);
+    const fresh = !prev || prev.cid !== cid;
+    const base = fresh
+      ? {
+          cid,
+          wasExecuting: false,
+          execStartMs: 0,
+          waitUserStartMs: 0,
+          waitUserNotified: false,
+          lastNotifyMs: 0
+        }
+      : prev;
+
+    let execStartMs = base.execStartMs;
+    let waitUserStartMs = base.waitUserStartMs;
+    let waitUserNotified = base.waitUserNotified;
+    let lastNotifyMs = base.lastNotifyMs;
+    let event = null;
+    const canNotify = !windowFocused && (!lastNotifyMs || now - lastNotifyMs >= cfg.COOLDOWN_MS);
+
+    if (isExecuting) {
+      if (!base.wasExecuting || !execStartMs) execStartMs = now;
+      waitUserStartMs = 0;
+      waitUserNotified = false;
+    } else if (isWaitingUser) {
+      if (!waitUserStartMs) {
+        waitUserStartMs = now;
+        waitUserNotified = false;
+      }
+      const waitedSec = elapsedSec(now, waitUserStartMs);
+      if (canNotify && !waitUserNotified && waitedSec >= cfg.APPROVAL_WAIT_SEC) {
+        waitUserNotified = true;
+        lastNotifyMs = now;
+        const target = String(waitingFor || '').trim();
+        event = {
+          kind: 'approval',
+          title: 'Antigravity 等待审批',
+          body: target ? '需要确认：' + target : 'Agent 正在等待你的审批或输入'
+        };
+      }
+    } else {
+      if (base.wasExecuting && execStartMs > 0) {
+        const durSec = elapsedSec(now, execStartMs);
+        if (canNotify) {
+          if (visualState === 'error') {
+            lastNotifyMs = now;
+            event = {
+              kind: 'error',
+              title: 'Antigravity 任务异常中断',
+              body: '执行耗时 ' + fmtWaitDuration(durSec) + '，请返回查看详情'
+            };
+          } else if (durSec >= cfg.LONG_TASK_SEC) {
+            lastNotifyMs = now;
+            event = {
+              kind: 'done',
+              durationSec: durSec,
+              title: 'Antigravity 长任务已完成',
+              body: '本次执行耗时 ' + fmtWaitDuration(durSec) + '，可回来查看结果'
+            };
+          }
+        }
+      }
+      execStartMs = 0;
+      waitUserStartMs = 0;
+      waitUserNotified = false;
+    }
+
+    return {
+      cid,
+      wasExecuting: Boolean(isExecuting),
+      execStartMs,
+      waitUserStartMs,
+      waitUserNotified,
+      lastNotifyMs,
+      event
     };
   }
