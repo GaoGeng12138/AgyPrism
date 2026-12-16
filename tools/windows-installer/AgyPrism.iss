@@ -1,6 +1,6 @@
 ﻿; AgyPrism Windows Standard Setup Wizard (Inno Setup 6)
 #ifndef AppVersion
-  #define AppVersion "0.5.0"
+  #define AppVersion "0.5.1"
 #endif
 #ifndef BinPath
   #define BinPath "..\..\target\agyprism-windows-amd64.exe"
@@ -36,7 +36,7 @@ SetupWindowTitle=安装 - %1
 UninstallAppTitle=卸载 AgyPrism
 UninstallAppFullTitle=%1 卸载向导
 WelcomeLabel1=欢迎使用 [name] 安装向导
-WelcomeLabel2=本向导将在您的电脑上为 Google Antigravity 安装 [name/ver]。%n%n包含四套浅/深色艺术主题包、星尘流光推理等级滑轨、实体试管上下文遥测、5h/周配额面板、对话流光动效与中文界面。%n%n安装过程无需重启系统，建议保持 Antigravity 运行以实时生效。
+WelcomeLabel2=本向导将在您的电脑上为 Google Antigravity 安装 [name/ver]。%n%n包含四套浅/深色艺术主题包、星尘流光推理等级滑轨、实体试管上下文遥测、5h/周配额面板、对话流光动效与中文界面。%n%n向导将自动配置 Antigravity 调试启动参数，确保安装后即开即用。
 ClickNext=点击“下一步”继续，或点击“取消”退出安装。
 ButtonNext=下一步(&N) >
 ButtonBack=< 上一步(&B)
@@ -54,16 +54,16 @@ SelectComponentsLabel2=勾选需要安装的模块，取消勾选不需要的模
 FullInstallation=完整安装（推荐，启用全部主题与遥测增强）
 CompactInstallation=精简安装（仅主题与中文界面）
 CustomInstallation=自定义模块选择
-WizardSelectTasks=选择附加选项
-SelectTasksDesc=请选择安装时需要执行的附加配置：
+WizardSelectTasks=选择启动参数配置
+SelectTasksDesc=请选择如何为 Antigravity 启用本地主题注入调试参数：
 ReadyLabel1=准备开始安装 [name]
 ReadyLabel2a=点击“安装”开始将插件部署到 Google Antigravity，或点击“上一步”检查或修改设置。
 PreparingDesc=正在准备安装 [name]...
-InstallingLabel=正在安装并注入 [name] 到 Antigravity，请稍候...
+InstallingLabel=正在安装并配置 [name] 到 Antigravity，请稍候...
 FinishedHeadingLabel=[name] 安装完成
-FinishedLabelNoIcons=向导已完成 [name] 的安装与插件注册。%n%n您可以在 Antigravity 左侧边栏打开「AgyPrism」随时切换宣墨/星空/印象厚涂/原生纯净主题与各项参数。
+FinishedLabelNoIcons=向导已完成 [name] 的安装与启动参数配置。%n%n建议保持勾选下方选项，点击“完成”后将自动检测并以主题模式启动（或重启恢复）Antigravity。
 ClickFinish=点击“完成”退出安装向导。
-ConfirmUninstall=您确定要从 Google Antigravity 中完全卸载 %1 并恢复原生界面吗？
+ConfirmUninstall=您确定要从 Google Antigravity 中完全卸载 %1 并恢复原生界面与快捷方式吗？
 UninstalledAll=%1 已成功从您的电脑与 Antigravity 中卸载。
 
 [Types]
@@ -78,7 +78,9 @@ Name: "metrics"; Description: "试管遥测与模型增强（实体试管上下�
 Name: "fixes"; Description: "缩放快捷键增强（补齐 Ctrl + - / = / 0 界面缩放）"; Types: full custom
 
 [Tasks]
-Name: "launcher"; Description: "创建独立的「Antigravity (AgyPrism)」快捷方式（携带调试端口参数，冷启动免重启，不修改原快捷方式）"; GroupDescription: "启动优化选项："; Flags: unchecked
+Name: "patchshortcuts"; Description: "为现有 Antigravity 快捷方式（桌面 / 开始菜单 / 任务栏）自动挂载启动参数（推荐：直开免重启）"; GroupDescription: "启动参数激活方式："
+Name: "autorelaunch"; Description: "开启冷启动自动补齐参数（从右键菜单或命令行打开 Antigravity 时也能自动生效）"; GroupDescription: "启动参数激活方式："
+Name: "launcher"; Description: "额外在桌面创建独立的「Antigravity (AgyPrism)」快捷方式"; GroupDescription: "可选快捷方式："; Flags: unchecked
 
 [Files]
 Source: "{#BinPath}"; DestDir: "{app}"; DestName: "agyprism.exe"; Flags: ignoreversion
@@ -86,7 +88,8 @@ Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Run]
-Filename: "{app}\agyprism.exe"; Parameters: "{code:GetInstallArgs}"; StatusMsg: "正在配置并注入 AgyPrism 到 Google Antigravity..."; Flags: runhidden waituntilterminated
+Filename: "{app}\agyprism.exe"; Parameters: "{code:GetInstallArgs}"; StatusMsg: "正在配置插件与启动参数..."; Flags: runhidden waituntilterminated
+Filename: "{app}\agyprism.exe"; Parameters: "activate"; Description: "立即激活主题（若 Antigravity 未带调试参数运行，将自动重启并恢复窗口）"; Flags: postinstall runhidden nowait skipifsilent
 
 [UninstallRun]
 Filename: "{app}\agyprism.exe"; Parameters: "uninstall"; RunOnceId: "UninstallAgyPrismPlugin"; Flags: runhidden waituntilterminated
@@ -112,6 +115,10 @@ begin
     Features := 'all';
 
   Result := 'install --only ' + Features;
+  if WizardIsTaskSelected('patchshortcuts') then
+    Result := Result + ' --patch-shortcuts';
+  if WizardIsTaskSelected('autorelaunch') then
+    Result := Result + ' --auto-relaunch';
   if WizardIsTaskSelected('launcher') then
     Result := Result + ' --with-launcher';
 end;

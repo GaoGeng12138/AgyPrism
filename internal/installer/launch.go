@@ -356,6 +356,63 @@ func winExecutablePaths(channel string) []winLauncherSpec {
 	return out
 }
 
+// FindInstalledAppExe locates the primary installed Antigravity executable on Windows.
+func FindInstalledAppExe(channel string) string {
+	specs := winExecutablePaths(channel)
+	if len(specs) > 0 {
+		return specs[0].Exe
+	}
+	return ""
+}
+
+// PatchExistingShortcuts appends --remote-debugging-port=0 to existing Antigravity shortcuts
+// across Desktop, Start Menu, and Taskbar on Windows so normal launches work without a restart.
+func PatchExistingShortcuts(channel string) []string {
+	if runtime.GOOS != "windows" {
+		return []string{}
+	}
+	allowStable := channel != "insiders"
+	allowInsiders := channel != "stable"
+	script := strings.Join([]string{
+		`[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`,
+		`$ErrorActionPreference = 'SilentlyContinue'`,
+		`$allowStable = ` + psBool(allowStable),
+		`$allowInsiders = ` + psBool(allowInsiders),
+		`$wsh = New-Object -ComObject WScript.Shell`,
+		`$rawDirs = ` + winLnkDirsExpr,
+		`$dirs = @($rawDirs | Where-Object { $_ -and (Test-Path -LiteralPath $_) })`,
+		`$patched = @()`,
+		`foreach ($d in $dirs) {`,
+		`  Get-ChildItem -LiteralPath $d -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {`,
+		`    try {`,
+		`      $lnkPath = $_.FullName`,
+		`      $sc = $wsh.CreateShortcut($lnkPath)`,
+		`      $leaf = [IO.Path]::GetFileName([string]$sc.TargetPath)`,
+		`      $matchStable = $allowStable -and ($leaf -ieq 'Antigravity.exe')`,
+		`      $matchInsiders = $allowInsiders -and ($leaf -ieq 'Antigravity - Insiders.exe')`,
+		`      if ($matchStable -or $matchInsiders) {`,
+		`        $orig = ([string]$sc.Arguments).Trim()`,
+		`        if ($orig -notmatch '(^|\s)--remote-debugging-port(=|\s|$)') {`,
+		`          if ($orig) { $sc.Arguments = "$orig --remote-debugging-port=0" } else { $sc.Arguments = '--remote-debugging-port=0' }`,
+		`          $sc.Save()`,
+		`          $patched += $lnkPath`,
+		`        }`,
+		`      }`,
+		`    } catch {}`,
+		`  }`,
+		`}`,
+		`@{ patched = $patched } | ConvertTo-Json -Compress -Depth 2`,
+	}, "\n")
+	r := runPowerShell(8*time.Second, script)
+	var parsed struct {
+		Patched json.RawMessage `json:"patched"`
+	}
+	if json.Unmarshal([]byte(shared.StripUtf8Bom(strings.TrimSpace(r.Stdout))), &parsed) != nil {
+		return []string{}
+	}
+	return strList(parsed.Patched)
+}
+
 func EnsureCdpLaunchers(channel string, withLauncher bool) map[string]any {
 	home, _ := os.UserHomeDir()
 	allowStable := channel != "insiders"

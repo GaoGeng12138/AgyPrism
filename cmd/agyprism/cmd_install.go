@@ -18,6 +18,8 @@ import (
 
 	agyprism "github.com/GaoGeng12138/AgyPrism"
 	"github.com/GaoGeng12138/AgyPrism/internal/bundle"
+	"github.com/GaoGeng12138/AgyPrism/internal/cdp"
+	"github.com/GaoGeng12138/AgyPrism/internal/daemon"
 	"github.com/GaoGeng12138/AgyPrism/internal/installer"
 	"github.com/GaoGeng12138/AgyPrism/internal/shared"
 	"github.com/GaoGeng12138/AgyPrism/internal/updater"
@@ -175,6 +177,17 @@ func runInstall(args cliArgs) {
 	onlyArg := args.get("--only", args.get("--features", ""))
 	withoutArg := args.get("--without", args.get("--skip", ""))
 	withLauncher := args.mustBoolFlag("--with-launcher")
+	patchShortcuts := args.mustBoolFlag("--patch-shortcuts")
+	autoRelaunchFlag, hasAutoRelaunchFlag := false, false
+	for _, x := range args {
+		if x == "--" {
+			break
+		}
+		if x == "--auto-relaunch" || strings.HasPrefix(x, "--auto-relaunch=") {
+			hasAutoRelaunchFlag = true
+			autoRelaunchFlag = args.mustBoolFlag("--auto-relaunch")
+		}
+	}
 	legacyArgv := args.mustBoolFlag("--legacy-argv")
 	syncUser := args.mustBoolFlag("--sync-user")
 	targetDir, explicitTargetDir, err := resolveTargetDirArg(args)
@@ -238,6 +251,9 @@ func runInstall(args cliArgs) {
 	if err != nil {
 		fatalf("[ERROR] %v", err)
 	}
+	if hasAutoRelaunchFlag {
+		cfg.Set("autoRelaunch", autoRelaunchFlag)
+	}
 	effectiveAutoRelaunch := applyInstallAutoRelaunch(cfg)
 	if err := installer.WriteFileAtomic(cfgPath, shared.MarshalPretty(cfg, "  "), 0o600); err != nil {
 		fatalf("[ERROR] Cannot write %s: %v", cfgPath, err)
@@ -273,13 +289,30 @@ func runInstall(args cliArgs) {
 	var launcherInfo map[string]any
 	if withLauncher || installer.FindCdpLauncher(chStr) != "" {
 		launcherInfo = installer.EnsureCdpLaunchers(chStr, true)
-	} else {
+		if patchShortcuts {
+			launcherInfo["patchedShortcuts"] = installer.PatchExistingShortcuts(chStr)
+		}
+	} else if patchShortcuts {
+		patched := installer.PatchExistingShortcuts(chStr)
+		launcherInfo = map[string]any{
+			"platform":         shared.Platform(),
+			"mode":             "patched-shortcuts",
+			"launchers":        []string{},
+			"patchedShortcuts": patched,
+		}
+	} else if !effectiveAutoRelaunch {
 		cleaned := installer.CleanLegacyCdpLaunchers()
 		launcherInfo = map[string]any{
 			"platform":      shared.Platform(),
 			"mode":          "on-demand",
 			"launchers":     []string{},
 			"cleanedLegacy": cleaned,
+		}
+	} else {
+		launcherInfo = map[string]any{
+			"platform":  shared.Platform(),
+			"mode":      "auto-relaunch",
+			"launchers": []string{},
 		}
 	}
 
@@ -378,6 +411,50 @@ func runInstall(args cliArgs) {
 	buf.Write(shared.MarshalPretty(report, "  "))
 	os.Stdout.Write(buf.Bytes())
 	fmt.Fprintln(os.Stderr, "\n"+installSummary(cdpStatus, live, pluginState.Enabled, expectStyle, effectiveAutoRelaunch, launcherPath))
+}
+
+// runActivate ensures Antigravity is running with --remote-debugging-port=0:
+// - If CDP is already live, performs a one-shot injection sync and exits.
+// - If Antigravity is running without CDP, triggers a graceful detached relaunch preserving workspace args.
+// - If Antigravity is not running, launches it directly with --remote-debugging-port=0.
+func runActivate(args cliArgs) {
+	targetDir := targetDirArg(args)
+	chStr := strings.TrimSpace(args.get("--channel", "auto"))
+	if chStr == "" {
+		chStr = "auto"
+	}
+	env := installer.DetectEnvironment(chStr)
+	live := installer.InspectLiveWindow(&env, "", 0)
+	cdpStatus := installer.EffectiveCdpStatus(env, live)
+	if cdpStatus == "ready" && live.Reachable {
+		_ = runDaemonOnce(targetDir, nil, true)
+		printJSON(os.Stdout, ordered("ok", true, "action", "already_active", "cdpStatus", cdpStatus))
+		return
+	}
+
+	procs := cdp.ProbeHostProcs(chStr)
+	for _, p := range procs {
+		if !p.HasCdpFlag && p.Pid > 0 && p.AppPath != "" {
+			logFile := daemon.SidecarLogFile(targetDir)
+			if err := makeSpawnRelaunch(logFile)(p); err != nil {
+				fatalf("[ERROR] Failed to relaunch Antigravity with debug port: %v", err)
+			}
+			printJSON(os.Stdout, ordered("ok", true, "action", "relaunched_with_cdp", "oldPid", p.Pid, "appPath", p.AppPath))
+			return
+		}
+	}
+
+	if len(procs) == 0 {
+		exe := installer.FindInstalledAppExe(chStr)
+		if exe != "" {
+			if _, err := shared.SpawnDetachedHidden(exe, "--remote-debugging-port=0"); err != nil {
+				fatalf("[ERROR] Failed to start Antigravity: %v", err)
+			}
+			printJSON(os.Stdout, ordered("ok", true, "action", "launched_with_cdp", "appPath", exe))
+			return
+		}
+	}
+	printJSON(os.Stdout, ordered("ok", true, "action", "noop", "cdpStatus", cdpStatus))
 }
 
 func installSummary(cdpStatus string, live installer.Live, pluginEnabled, enabled, autoRelaunch bool, launcherPath string) string {

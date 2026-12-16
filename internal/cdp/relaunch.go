@@ -82,6 +82,11 @@ func DefaultRelaunchGuardFile() string {
 	return filepath.Join(shared.RuntimeDir(), relaunchGuardFileName)
 }
 
+// ProbeHostProcs discovers running Antigravity host processes and whether they carry --remote-debugging-port.
+func ProbeHostProcs(channel string) []HostProc {
+	return probeHostProcs(channel)
+}
+
 func ParseDarwinEtimeSeconds(raw string) float64 {
 	s := strings.TrimSpace(raw)
 	if s == "" {

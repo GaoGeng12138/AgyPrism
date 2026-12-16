@@ -115,7 +115,8 @@ func (a cliArgs) get(flag, fallback string) string {
 }
 
 const usage = `AgyPrism CLI Usage (agyprism %s):
-  agyprism install    [--channel auto|stable|insiders] [--preset light|dark] [--only theme,i18n,metrics,fixes] [--without <list>] [--with-launcher] [--legacy-argv] [--sync-user] [--target-dir <dir>] [--plugins-dir <dir>]
+  agyprism install    [--channel auto|stable|insiders] [--preset light|dark] [--only theme,i18n,metrics,fixes] [--without <list>] [--patch-shortcuts] [--auto-relaunch] [--with-launcher] [--legacy-argv] [--sync-user] [--target-dir <dir>] [--plugins-dir <dir>]
+  agyprism activate   [--channel auto|stable|insiders] [--target-dir <dir>]
   agyprism doctor     [--channel auto|stable|insiders] [--target-dir <dir>] [--plugins-dir <dir>]
   agyprism verify     [--safe-mode] [--channel auto|stable|insiders] [--target-dir <dir>]
   agyprism update     [--check] [--target-dir <dir>] [--plugins-dir <dir>]
@@ -178,6 +179,8 @@ func main() {
 		runBundle(args)
 	case "install":
 		runInstall(args)
+	case "activate":
+		runActivate(args)
 	case "doctor":
 		runDoctor(args)
 	case "verify":
