@@ -275,7 +275,7 @@
     } catch (e) {}
   }
 
-  const ORDERED_STYLE_IDS = ['agyprism-style', 'ag-theme-tokens', 'ag-theme-pack', 'ag-user-theme-vars', 'ag-user-custom-style'];
+  const ORDERED_STYLE_IDS = ['agyprism-style', 'ag-theme-tokens', 'ag-theme-pack', 'ag-user-theme-vars', 'ag-user-custom-style', 'ag-update-badge-style'];
   const USE_ADOPTED_SHEETS = Boolean(
     typeof CSSStyleSheet === 'function' &&
       CSSStyleSheet.prototype &&
@@ -873,6 +873,21 @@
     window.__ag_schedule_route_check = null;
     window.__ag_refresh_wait_ui = null;
     window.__ag_get_watched_cascade_ids = null;
+    window.__ag_set_update_available = null;
+    window.__ag_update_available = false;
+    if (window.__ag_upd_badge_obs) {
+      try { window.__ag_upd_badge_obs.disconnect(); } catch (e) {}
+      window.__ag_upd_badge_obs = null;
+    }
+    if (window.__ag_upd_badge_timer) {
+      clearTimeout(window.__ag_upd_badge_timer);
+      window.__ag_upd_badge_timer = 0;
+    }
+    try {
+      document.querySelectorAll('[data-ag-studio-entry]').forEach((el) => {
+        try { el.removeAttribute('data-ag-studio-entry'); } catch (e) {}
+      });
+    } catch (e) {}
     window.__ag_last_metrics = null;
     window.__ag_metrics_by_cid = null;
     window.__ag_native_theme_active = false;
@@ -898,6 +913,7 @@
       'data-ag-backdrop-style',
       'data-ag-clean-chat',
       'data-ag-chrome-blur',
+      'data-ag-update-available',
       'data-ag-has-hole'
     ]) {
       document.documentElement.removeAttribute(attr);

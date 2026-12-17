@@ -943,6 +943,7 @@
 /* Tonal Action Buttons */
 
 .ag-st-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -987,6 +988,18 @@
   background: var(--ag-disabled-bg, var(--st-recessed));
   box-shadow: none;
   cursor: default;
+}
+
+.ag-st-btn.has-upd-dot::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--st-err);
+  pointer-events: none;
 }
 
 .ag-st-text-btn {

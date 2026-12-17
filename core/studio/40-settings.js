@@ -63,7 +63,7 @@
       } else {
         setInlineNote(noteEl, u.releaseNote || '发现新版本', 'warn');
       }
-      btn.className = 'ag-st-btn is-primary';
+      btn.className = phase === 'done' ? 'ag-st-btn is-primary' : 'ag-st-btn is-primary has-upd-dot';
       btn.disabled = st.rollingBack;
       btn.textContent = hasErr ? '重试更新' : '立即更新';
       return;
@@ -1140,6 +1140,17 @@
         st.lastSettingsAt = Date.now();
         if (st.settingsSaveSeq === saveSeqAtStart) {
           applySettingsData(data, false);
+        }
+        const upd = data && data.update;
+        if (!st.autoCheckedOnBoot && !st.checkingUpdate && upd && !upd.checkedAt && !upd.updateAvailable && upd.phase === 'idle') {
+          st.autoCheckedOnBoot = true;
+          callBackend('studio_update_check', {})
+            .then((next) => {
+              if (!st.settings) st.settings = {};
+              st.settings.update = next;
+              renderUpdateSection();
+            })
+            .catch(() => {});
         }
       })
       .catch((err) => {

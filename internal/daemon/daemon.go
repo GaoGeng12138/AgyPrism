@@ -191,18 +191,22 @@ func startPortFileWatcher(endpoints []bundle.Endpoint, onChange func()) (func(),
 	return stop, true
 }
 
-// RunAutoUpdateLoop skips outbound update checks completely unless autoUpdate is enabled in config.json.
-func RunAutoUpdateLoop(ctx context.Context, rootDir string, upd *updater.Updater, initialDelay, interval time.Duration) {
+// RunAutoUpdateLoop periodically checks for new releases; auto-apply only runs when autoUpdate is enabled in config.json.
+func RunAutoUpdateLoop(ctx context.Context, rootDir string, upd *updater.Updater, initialDelay, interval time.Duration, onUpdate ...func(bool)) {
 	if upd == nil {
 		return
 	}
+	var notify func(bool)
+	if len(onUpdate) > 0 {
+		notify = onUpdate[0]
+	}
 	runCheck := func() {
-		if !readAutoUpdate(rootDir) {
-			return
-		}
 		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
-		upd.BackgroundCheck(reqCtx, true)
+		res := upd.CheckAndAutoApply(reqCtx, readAutoUpdate(rootDir))
+		if notify != nil {
+			notify(res.UpdateAvailable && res.LatestVersion != "")
+		}
 	}
 	if initialDelay > 0 {
 		timer := time.NewTimer(initialDelay)
@@ -520,7 +524,8 @@ func Run(opts Options) {
 		}
 	}
 	if upd != nil {
-		go RunAutoUpdateLoop(context.Background(), opts.RootDir, upd, 5*time.Second, UpdateCheckInterval)
+		mgr.SetUpdateAvailable(upd.UpdateAvailable())
+		go RunAutoUpdateLoop(context.Background(), opts.RootDir, upd, 5*time.Second, UpdateCheckInterval, mgr.SetUpdateAvailable)
 	}
 
 	// Watch DevToolsActivePort parent directories only while detached so Antigravity launches attach immediately without noise during normal use.
@@ -601,9 +606,15 @@ func Run(opts Options) {
 		select {
 		case <-ticker.C:
 			mgr.Sync()
+			if upd != nil {
+				mgr.SetUpdateAvailable(upd.UpdateAvailable())
+			}
 			adjustInterval()
 		case <-syncNow:
 			mgr.Sync()
+			if upd != nil {
+				mgr.SetUpdateAvailable(upd.UpdateAvailable())
+			}
 			adjustInterval()
 		}
 	}

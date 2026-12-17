@@ -285,10 +285,10 @@ button:focus-visible,
 
 .ag-st-tab-dot {
   display: none;
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
-  background: var(--st-warn);
+  background: var(--st-err);
   flex-shrink: 0;
 }
 

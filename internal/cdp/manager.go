@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/GaoGeng12138/AgyPrism/internal/bundle"
@@ -218,6 +219,8 @@ type Manager struct {
 	subMu     sync.Mutex
 	subSeq    int
 	listeners map[int]chan string
+
+	updateAvailable atomic.Bool
 }
 
 const idleHeartbeatInterval = 45 * time.Second
@@ -327,7 +330,7 @@ func (m *Manager) watchConversations(id string, cids []string) {
 func (m *Manager) onConversationChanged(cid string) {
 	m.notifyListeners(cid)
 	for _, t := range m.snapshot() {
-		if t.isSwarm || !t.confirmed() || !t.hasActiveCid(cid) {
+		if t.isSwarm || !t.confirmed() || !t.shouldWakeForConversation(cid) {
 			continue
 		}
 		select {
@@ -461,9 +464,15 @@ func (t *target) markThemeLoaded(id string) {
 	t.mu.Unlock()
 }
 
-func (t *target) hasActiveCid(cid string) bool {
+// shouldWakeForConversation 判断某会话变更是否需要唤醒当前窗口：
+// 1) 该窗口正在展示此会话（需刷新会话遥测与账本）；
+// 2) 该窗口当前无活跃会话（停留在欢迎页，需实时同步全局用量账本）。
+func (t *target) shouldWakeForConversation(cid string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if len(t.activeCids) == 0 {
+		return true
+	}
 	for _, a := range t.activeCids {
 		if a == cid {
 			return true
@@ -725,8 +734,40 @@ func (t *target) inject() bool {
 		kind = "swarm iframe"
 	}
 	fmt.Printf("[Daemon] Injected (%s) into %s %s [%s]\n", patchVersion, kind, t.id, t.ep().Channel)
+	if !t.isSwarm && t.m.updateAvailable.Load() {
+		t.syncUpdateBadge(true)
+	}
 	t.lastActivity = time.Now()
 	return true
+}
+
+func (t *target) syncUpdateBadge(avail bool) {
+	if t.isSwarm || !t.confirmed() {
+		return
+	}
+	val := "false"
+	if avail {
+		val = "true"
+	}
+	expr := "((v)=>{window.__ag_update_available=v;window.__ag_set_update_available&&window.__ag_set_update_available(v);})(" + val + ")"
+	_ = t.send("Runtime.evaluate", map[string]any{"expression": expr, "returnByValue": true})
+}
+
+// SetUpdateAvailable 同步插件侧边栏更新红点状态到所有已确认的宿主页面。
+func (m *Manager) SetUpdateAvailable(avail bool) {
+	if m == nil || m.updateAvailable.Swap(avail) == avail {
+		return
+	}
+	for _, t := range m.snapshot() {
+		if t.isSwarm || !t.confirmed() {
+			continue
+		}
+		go func(t *target) {
+			t.opMu.Lock()
+			t.syncUpdateBadge(avail)
+			t.opMu.Unlock()
+		}(t)
+	}
 }
 
 // Update the revision lookup even for inactive themes. The renderer only
@@ -1282,13 +1323,25 @@ func (m *Manager) attach(ct shared.CdpTarget, ep bundle.Endpoint) bool {
 						}
 						t.mu.Unlock()
 						if hasReq {
-							t.lastEmptyProbe = time.Time{}
 							t.pruneSessions()
 							if len(reqCids) > 0 {
+								t.lastEmptyProbe = time.Time{}
 								t.syncMetricsOpts(false, true)
-							} else if len(t.lastWatchedCids) > 0 {
-								t.lastWatchedCids = nil
-								t.m.watchConversations(t.id, nil)
+							} else {
+								// 前端明确报告切回欢迎页（无活跃会话），记录探针时间戳避免短时重复探针，
+								// 同时释放旧会话监听并立即推送最新全局账本与模型额度。
+								t.lastEmptyProbe = time.Now()
+								if len(t.lastWatchedCids) > 0 {
+									t.lastWatchedCids = nil
+									t.m.watchConversations(t.id, nil)
+								}
+								if t.m != nil && t.m.metrics != nil && t.m.bundle != nil {
+									cfg := t.m.bundle.Config()
+									if cfg.Enabled && cfg.ModuleOn("metrics") {
+										t.syncModelQuotas(false)
+										t.syncLedgerBrief(true)
+									}
+								}
 							}
 						} else {
 							t.syncMetricsOpts(false, false)
