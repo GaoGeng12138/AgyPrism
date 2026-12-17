@@ -921,8 +921,258 @@
       }
     }
     renderThemeBackdropSection();
+    renderTypographySection();
     renderLauncherGuide();
     syncThemeNotice();
+  }
+
+  function findTypographyPreset(val) {
+    const key = typeof val === 'string' && val ? val : 'theme';
+    for (let i = 0; i < TYPOGRAPHY_PRESET_ITEMS.length; i++) {
+      if (TYPOGRAPHY_PRESET_ITEMS[i].val === key) return TYPOGRAPHY_PRESET_ITEMS[i];
+    }
+    return TYPOGRAPHY_PRESET_ITEMS[0];
+  }
+
+  function isTypographyCustomActive(typo) {
+    if (!typo || typeof typo !== 'object') return false;
+    return Boolean(
+      (typo.preset && typo.preset !== 'theme') ||
+        typo.fontSans ||
+        typo.fontMono ||
+        Number(typo.chatFontSize) > 0 ||
+        Number(typo.codeFontSize) > 0 ||
+        Number(typo.lineHeight) > 0 ||
+        (typo.uiDensity && typo.uiDensity !== 'standard')
+    );
+  }
+
+  function buildDropdownOptionBtn(val, label, previewFamily, isSelected) {
+    const optBtn = createEl('button', 'ag-st-dd-opt' + (isSelected ? ' is-on' : ''));
+    optBtn.type = 'button';
+    optBtn.setAttribute('role', 'option');
+    optBtn.setAttribute('data-val', val);
+    optBtn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+    const txt = createEl('span', 'ag-st-dd-opt-text', label);
+    if (previewFamily) txt.style.fontFamily = previewFamily;
+    const check = createEl('span', 'ag-st-dd-opt-check', '✓');
+    check.setAttribute('aria-hidden', 'true');
+    optBtn.appendChild(txt);
+    optBtn.appendChild(check);
+    return optBtn;
+  }
+
+  function renderFontDropdownList(ctrl) {
+    if (!ctrl || !ctrl.listEl) return;
+    const q = ctrl.searchInput ? String(ctrl.searchInput.value || '').trim().toLowerCase() : '';
+    const activeVal = ctrl.currentVal || '';
+    const options = ctrl.options || [];
+    const frag = document.createDocumentFragment();
+
+    // 1. 推荐预设组
+    const presetNodes = [];
+    for (let i = 0; i < options.length; i++) {
+      const item = options[i];
+      if (item.val === '__custom__') continue;
+      if (q && item.label.toLowerCase().indexOf(q) === -1 && item.val.toLowerCase().indexOf(q) === -1) continue;
+      presetNodes.push(buildDropdownOptionBtn(item.val, item.label, item.val || '', item.val === activeVal));
+    }
+    if (presetNodes.length > 0) {
+      frag.appendChild(createEl('div', 'ag-st-dd-group-title', '推荐预设'));
+      for (let i = 0; i < presetNodes.length; i++) frag.appendChild(presetNodes[i]);
+    }
+
+    // 2. 本机已安装字体组
+    const sysFonts = Array.isArray(st.systemFonts) ? st.systemFonts : [];
+    const matchedSys = [];
+    for (let i = 0; i < sysFonts.length; i++) {
+      const name = sysFonts[i];
+      if (q && name.toLowerCase().indexOf(q) === -1) continue;
+      matchedSys.push(name);
+    }
+    const maxRender = 80;
+    const sysTitle = st.systemFontsLoading
+      ? '本机已安装字体（扫描中…）'
+      : '本机已安装字体' + (st.systemFontsLoaded ? ' (' + matchedSys.length + ')' : '');
+    frag.appendChild(createEl('div', 'ag-st-dd-group-title', sysTitle));
+    if (st.systemFontsLoading && matchedSys.length === 0) {
+      frag.appendChild(createEl('div', 'ag-st-dd-empty', '正在扫描本机字体…'));
+    } else if (matchedSys.length === 0) {
+      frag.appendChild(createEl('div', 'ag-st-dd-empty', q ? '无匹配的本机字体' : '暂未检测到本机字体'));
+    } else {
+      const limit = Math.min(matchedSys.length, maxRender);
+      for (let i = 0; i < limit; i++) {
+        const name = matchedSys[i];
+        const preview = "'" + name.replace(/'/g, '') + "', sans-serif";
+        frag.appendChild(buildDropdownOptionBtn(name, name, preview, name === activeVal));
+      }
+      if (matchedSys.length > maxRender) {
+        frag.appendChild(createEl('div', 'ag-st-dd-empty', '还有 ' + (matchedSys.length - maxRender) + ' 款字体，请输入关键词搜索'));
+      }
+    }
+
+    // 3. 手动输入兜底项
+    if (!q) {
+      frag.appendChild(createEl('div', 'ag-st-dd-group-title', '高级'));
+      const isManual =
+        Boolean(activeVal) &&
+        !options.some((o) => o.val === activeVal) &&
+        !sysFonts.some((n) => n === activeVal);
+      frag.appendChild(buildDropdownOptionBtn('__custom__', '自定义字体栈…', '', isManual));
+    }
+
+    ctrl.listEl.innerHTML = '';
+    ctrl.listEl.appendChild(frag);
+  }
+
+  function loadSystemFonts(force) {
+    if (st.systemFontsLoading) return Promise.resolve();
+    if (st.systemFontsLoaded && !force) return Promise.resolve();
+    st.systemFontsLoading = true;
+    if (dom.typoSansDd && dom.typoSansDd.dd.classList.contains('is-open')) renderFontDropdownList(dom.typoSansDd);
+    if (dom.typoMonoDd && dom.typoMonoDd.dd.classList.contains('is-open')) renderFontDropdownList(dom.typoMonoDd);
+    return callBackend('studio_list_fonts', {})
+      .then((res) => {
+        st.systemFontsLoading = false;
+        st.systemFontsLoaded = true;
+        st.systemFonts = res && Array.isArray(res.fonts) ? res.fonts : [];
+        if (dom.typoSansDd && dom.typoSansDd.dd.classList.contains('is-open')) renderFontDropdownList(dom.typoSansDd);
+        if (dom.typoMonoDd && dom.typoMonoDd.dd.classList.contains('is-open')) renderFontDropdownList(dom.typoMonoDd);
+      })
+      .catch(() => {
+        st.systemFontsLoading = false;
+        if (dom.typoSansDd && dom.typoSansDd.dd.classList.contains('is-open')) renderFontDropdownList(dom.typoSansDd);
+        if (dom.typoMonoDd && dom.typoMonoDd.dd.classList.contains('is-open')) renderFontDropdownList(dom.typoMonoDd);
+      });
+  }
+
+  function syncFontControl(ctrl, rawVal, disabled) {
+    if (!ctrl || !ctrl.btn || !ctrl.input) return;
+    const val = typeof rawVal === 'string' ? rawVal.trim() : '';
+    ctrl.currentVal = val;
+    const options = ctrl.options || [];
+    let matchedOpt = null;
+    for (let i = 0; i < options.length; i++) {
+      if (options[i].val !== '__custom__' && options[i].val === val) {
+        matchedOpt = options[i];
+        break;
+      }
+    }
+    ctrl.btn.disabled = disabled;
+    ctrl.input.disabled = disabled;
+    if (disabled && ctrl.dd && ctrl.dd.classList.contains('is-open')) {
+      ctrl.dd.classList.remove('is-open');
+      ctrl.btn.setAttribute('aria-expanded', 'false');
+      ctrl.menu.hidden = true;
+    }
+    if (matchedOpt) {
+      ctrl.labelEl.textContent = matchedOpt.label;
+      ctrl.labelEl.style.fontFamily = matchedOpt.val || '';
+      if (document.activeElement !== ctrl.input) {
+        ctrl.input.hidden = true;
+        ctrl.input.value = '';
+      }
+    } else {
+      ctrl.labelEl.textContent = val;
+      ctrl.labelEl.style.fontFamily = val ? "'" + val.replace(/'/g, '') + "', sans-serif" : '';
+      // 若是已知本机字体则不强制展开手动文本框，仅在用户主动点「自定义字体栈…」或正在编辑时显示
+      if (document.activeElement !== ctrl.input && ctrl.input.hidden) {
+        ctrl.input.value = val;
+      }
+    }
+    if (ctrl.dd && ctrl.dd.classList.contains('is-open')) {
+      renderFontDropdownList(ctrl);
+    }
+  }
+
+  function updateTypographyPreview(typo) {
+    const cfg = typo && typeof typo === 'object' ? typo : {};
+    const preset = findTypographyPreset(cfg.preset);
+    const fontSans = (cfg.fontSans && String(cfg.fontSans).trim()) || preset.fontSans;
+    const fontMono = (cfg.fontMono && String(cfg.fontMono).trim()) || preset.fontMono;
+    const chatSize = Number(cfg.chatFontSize) >= 12 ? Number(cfg.chatFontSize) : preset.chatFontSize;
+    const codeSize = Number(cfg.codeFontSize) >= 11 ? Number(cfg.codeFontSize) : preset.codeFontSize;
+    const lh = Number(cfg.lineHeight) >= 1.3 ? Number(cfg.lineHeight) : preset.lineHeight;
+    if (dom.typoPreviewBody) {
+      dom.typoPreviewBody.style.fontFamily = fontSans;
+      dom.typoPreviewBody.style.fontSize = chatSize + 'px';
+      dom.typoPreviewBody.style.lineHeight = String(lh);
+    }
+    if (dom.typoPreviewCode) {
+      dom.typoPreviewCode.style.fontFamily = fontMono;
+      dom.typoPreviewCode.style.fontSize = codeSize + 'px';
+    }
+  }
+
+  function renderTypographySection() {
+    if (!dom.secTypo) return;
+    const s = st.settings;
+    const cfg = (s && s.config) || {};
+    const masterOn = cfg.enabled !== false;
+    const themeModOn = !(cfg.modules && cfg.modules.theme === false);
+    const disabled = !st.settingsLoaded || !masterOn || !themeModOn;
+    const typo = cfg.typography && typeof cfg.typography === 'object' ? cfg.typography : {};
+    const preset = findTypographyPreset(typo.preset);
+
+    dom.secTypo.classList.toggle('is-muted', !masterOn || !themeModOn);
+
+    if (dom.typoResetBtn) {
+      const hasCustom = isTypographyCustomActive(typo);
+      dom.typoResetBtn.hidden = !hasCustom;
+      dom.typoResetBtn.disabled = disabled || !hasCustom;
+    }
+    if (dom.typoNote) {
+      dom.typoNote.textContent = preset.note;
+    }
+    for (let i = 0; i < dom.typoPresetBtns.length; i++) {
+      const b = dom.typoPresetBtns[i];
+      const on = b.getAttribute('data-typo-preset') === preset.val;
+      b.disabled = disabled;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+
+    syncFontControl(dom.typoSansDd, typo.fontSans, disabled);
+    syncFontControl(dom.typoMonoDd, typo.fontMono, disabled);
+
+    const density = typo.uiDensity === 'compact' || typo.uiDensity === 'comfortable' ? typo.uiDensity : 'standard';
+    for (let i = 0; i < dom.typoDensityBtns.length; i++) {
+      const b = dom.typoDensityBtns[i];
+      const on = b.getAttribute('data-typo-density') === density;
+      b.disabled = disabled;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+
+    for (let i = 0; i < dom.typoSliders.length; i++) {
+      const item = dom.typoSliders[i];
+      const customVal = Number(typo[item.field] || 0);
+      const effectiveVal = customVal > 0 ? customVal : preset[item.field];
+      item.input.disabled = disabled;
+      item.input.value = String(effectiveVal);
+      if (item.field === 'lineHeight') {
+        item.valSpan.textContent = customVal > 0 ? effectiveVal.toFixed(2) : '默认 ' + effectiveVal.toFixed(2);
+      } else {
+        item.valSpan.textContent = customVal > 0 ? effectiveVal + item.unit : '默认 ' + effectiveVal + item.unit;
+      }
+    }
+
+    updateTypographyPreview(typo);
+  }
+
+  function scheduleTypographySave(partial, immediate) {
+    if (st.typoSaveTimer) {
+      clearTimeout(st.typoSaveTimer);
+      st.typoSaveTimer = 0;
+    }
+    if (immediate) {
+      return saveSettingsPatch({ typography: partial });
+    }
+    st.typoSaveTimer = setTimeout(() => {
+      st.typoSaveTimer = 0;
+      saveSettingsPatch({ typography: partial });
+    }, 160);
+    return Promise.resolve();
   }
 
   function themeItemSignature(t) {
@@ -1222,6 +1472,12 @@
           } else if (ov && typeof ov === 'object') {
             next.themeSettings[tid] = Object.assign({}, next.themeSettings[tid] || {}, ov);
           }
+        }
+      } else if (k === 'typography' && patch.typography && typeof patch.typography === 'object') {
+        if (patch.typography.reset) {
+          next.typography = {};
+        } else {
+          next.typography = Object.assign({}, next.typography || {}, patch.typography);
         }
       } else {
         next[k] = patch[k];

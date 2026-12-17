@@ -57,6 +57,10 @@
     flagCopied: false,
     copyFlagTimer: 0,
     backdropSaveTimers: Object.create(null),
+    typoSaveTimer: 0,
+    systemFonts: [],
+    systemFontsLoaded: false,
+    systemFontsLoading: false,
     previewOpen: false,
     previewPinned: false,
     previewDragging: false,
@@ -186,6 +190,84 @@
     { key: 'zoomShortcuts', feature: 'fixes', label: '快捷键缩放' },
     { key: 'customCss', feature: '', label: '自定义样式' },
     { key: 'customJs', feature: '', label: '自定义脚本', hint: '加载 user/custom.js 自定义脚本。' }
+  ];
+
+  const TYPOGRAPHY_PRESET_ITEMS = [
+    {
+      val: 'theme',
+      label: '跟随主题',
+      note: '采用当前视觉主题的默认排版气质，未定义时回退至系统现代无衬线',
+      chatFontSize: 15,
+      codeFontSize: 13,
+      lineHeight: 1.65,
+      fontSans: "'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', sans-serif",
+      fontMono: "'SF Mono', 'Fira Code', Menlo, Consolas, monospace"
+    },
+    {
+      val: 'modern',
+      label: '默认现代',
+      note: '清晰现代无衬线 · 15px 正文 · 13px 代码 · 1.65 行高',
+      chatFontSize: 15,
+      codeFontSize: 13,
+      lineHeight: 1.65,
+      fontSans: "'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', sans-serif",
+      fontMono: "'SF Mono', 'Fira Code', Menlo, Consolas, monospace"
+    },
+    {
+      val: 'editorial',
+      label: '人文阅读',
+      note: '书卷衬线正文 · 16px 正文 · 13px 代码 · 1.75 舒适行距',
+      chatFontSize: 16,
+      codeFontSize: 13,
+      lineHeight: 1.75,
+      fontSans: "'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'STSong', 'LXGW WenKai', Georgia, serif",
+      fontMono: "'JetBrains Mono', 'Cascadia Code', 'SF Mono', Consolas, monospace"
+    },
+    {
+      val: 'compact',
+      label: '极客紧凑',
+      note: '高信息密度 · 14px 正文 · 12px 代码 · 1.52 行高',
+      chatFontSize: 14,
+      codeFontSize: 12,
+      lineHeight: 1.52,
+      fontSans: "'Inter', -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
+      fontMono: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace"
+    },
+    {
+      val: 'comfort',
+      label: '大字护眼',
+      note: '大字宽行距 · 17px 正文 · 15px 代码 · 1.78 行高',
+      chatFontSize: 17,
+      codeFontSize: 15,
+      lineHeight: 1.78,
+      fontSans: "'PingFang SC', 'Microsoft YaHei UI', 'Hiragino Sans GB', 'Inter', system-ui, sans-serif",
+      fontMono: "'Cascadia Code', 'JetBrains Mono', 'SF Mono', Consolas, monospace"
+    }
+  ];
+
+  const TYPO_SANS_OPTIONS = [
+    { val: '', label: '跟随预设 / 主题' },
+    { val: "'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', sans-serif", label: '现代无衬线 (Inter / 苹方 / 微软雅黑)' },
+    { val: "'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', sans-serif", label: '中易黑体 (苹方 / 微软雅黑)' },
+    { val: "'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif", label: '人文衬线 (思源宋体 / 宋体)' },
+    { val: "'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', serif", label: '楷书手写 (霞鹜文楷 / 楷体)' },
+    { val: '__custom__', label: '自定义本机字体…' }
+  ];
+
+  const TYPO_MONO_OPTIONS = [
+    { val: '', label: '跟随预设 / 主题' },
+    { val: "'JetBrains Mono', 'SF Mono', Consolas, monospace", label: 'JetBrains Mono' },
+    { val: "'Cascadia Code', 'Cascadia Mono', Consolas, monospace", label: 'Cascadia Code' },
+    { val: "'Fira Code', 'SF Mono', Consolas, monospace", label: 'Fira Code' },
+    { val: "'Maple Mono', 'Maple Mono NF CN', 'JetBrains Mono', monospace", label: 'Maple Mono' },
+    { val: "'SF Mono', Menlo, Monaco, Consolas, monospace", label: '系统等宽 (SF Mono / Consolas)' },
+    { val: '__custom__', label: '自定义本机字体…' }
+  ];
+
+  const UI_DENSITY_ITEMS = [
+    { val: 'compact', label: '紧凑' },
+    { val: 'standard', label: '标准' },
+    { val: 'comfortable', label: '宽松' }
   ];
 
   const mcpSdk =
@@ -321,6 +403,7 @@
       }
     }
     out.themeSettings = ts;
+    out.typography = src.typography && typeof src.typography === 'object' ? Object.assign({}, src.typography) : {};
     return out;
   }
 
@@ -372,6 +455,18 @@
     settingsPanel: null,
     secDisplay: null,
     secMods: null,
+    secTypo: null,
+    typoResetBtn: null,
+    typoPresetSeg: null,
+    typoPresetBtns: [],
+    typoNote: null,
+    typoPreviewBody: null,
+    typoPreviewCode: null,
+    typoSansDd: null,
+    typoMonoDd: null,
+    typoSliders: [],
+    typoDensitySeg: null,
+    typoDensityBtns: [],
     scroller: null,
     grid: null,
     segRows: [],

@@ -346,6 +346,139 @@
       });
     }
 
+    if (dom.typoPresetSeg) {
+      dom.typoPresetSeg.addEventListener('click', (e) => {
+        if (!st.settingsLoaded) return;
+        const b = e.target && e.target.closest ? e.target.closest('button[data-typo-preset]') : null;
+        if (!b || b.disabled) return;
+        const val = b.getAttribute('data-typo-preset');
+        // 切换排版预设时清空旧的手动字号/行高/字体微调，让新预设完整呈现。
+        scheduleTypographySave(
+          { preset: val, fontSans: '', fontMono: '', chatFontSize: 0, codeFontSize: 0, lineHeight: 0 },
+          true
+        );
+      });
+    }
+
+    const typoDropdowns = [dom.typoSansDd, dom.typoMonoDd].filter(Boolean);
+    function closeAllTypoDropdowns(except) {
+      for (let i = 0; i < typoDropdowns.length; i++) {
+        const c = typoDropdowns[i];
+        if (c === except) continue;
+        c.dd.classList.remove('is-open');
+        c.btn.setAttribute('aria-expanded', 'false');
+        c.menu.hidden = true;
+      }
+    }
+
+    function bindFontControlEvents(ctrl, field) {
+      if (!ctrl || !ctrl.btn || !ctrl.menu || !ctrl.input) return;
+      ctrl.btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!st.settingsLoaded || ctrl.btn.disabled) return;
+        const willOpen = !ctrl.dd.classList.contains('is-open');
+        closeAllTypoDropdowns(willOpen ? ctrl : null);
+        ctrl.dd.classList.toggle('is-open', willOpen);
+        ctrl.btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        ctrl.menu.hidden = !willOpen;
+        if (willOpen) {
+          if (ctrl.searchInput) ctrl.searchInput.value = '';
+          renderFontDropdownList(ctrl);
+          loadSystemFonts(false);
+          if (ctrl.searchInput) ctrl.searchInput.focus();
+        }
+      });
+      if (ctrl.searchInput) {
+        ctrl.searchInput.addEventListener('click', (e) => e.stopPropagation());
+        ctrl.searchInput.addEventListener('input', () => renderFontDropdownList(ctrl));
+      }
+      if (ctrl.refreshBtn) {
+        ctrl.refreshBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          loadSystemFonts(true).then(() => {
+            showToast('已刷新本机字体（' + st.systemFonts.length + ' 款）', false);
+          });
+        });
+      }
+      ctrl.menu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!st.settingsLoaded || ctrl.btn.disabled) return;
+        const optBtn = e.target && e.target.closest ? e.target.closest('button[data-val]') : null;
+        if (!optBtn) return;
+        const val = optBtn.getAttribute('data-val');
+        closeAllTypoDropdowns(null);
+        if (val === '__custom__') {
+          ctrl.input.hidden = false;
+          ctrl.input.value = ctrl.currentVal || '';
+          ctrl.input.focus();
+          return;
+        }
+        ctrl.input.hidden = true;
+        ctrl.input.value = '';
+        const partial = {};
+        partial[field] = val;
+        scheduleTypographySave(partial, true);
+      });
+      const commitCustomFont = () => {
+        if (!st.settingsLoaded || ctrl.input.disabled || ctrl.input.hidden) return;
+        const raw = String(ctrl.input.value || '').trim();
+        const partial = {};
+        partial[field] = raw;
+        scheduleTypographySave(partial, true);
+      };
+      ctrl.input.addEventListener('blur', commitCustomFont);
+      ctrl.input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          ctrl.input.blur();
+        }
+      });
+    }
+    bindFontControlEvents(dom.typoSansDd, 'fontSans');
+    bindFontControlEvents(dom.typoMonoDd, 'fontMono');
+    if (typoDropdowns.length > 0) {
+      document.addEventListener('click', () => closeAllTypoDropdowns(null));
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeAllTypoDropdowns(null);
+      });
+    }
+
+    if (dom.typoDensitySeg) {
+      dom.typoDensitySeg.addEventListener('click', (e) => {
+        if (!st.settingsLoaded) return;
+        const b = e.target && e.target.closest ? e.target.closest('button[data-typo-density]') : null;
+        if (!b || b.disabled) return;
+        const val = b.getAttribute('data-typo-density');
+        scheduleTypographySave({ uiDensity: val }, true);
+      });
+    }
+
+    if (dom.typoSliders) {
+      for (let i = 0; i < dom.typoSliders.length; i++) {
+        const item = dom.typoSliders[i];
+        item.input.addEventListener('input', () => {
+          if (!st.settingsLoaded || item.input.disabled) return;
+          const val = item.field === 'lineHeight' ? Math.round(Number(item.input.value) * 100) / 100 : Math.round(Number(item.input.value));
+          item.valSpan.textContent = item.field === 'lineHeight' ? val.toFixed(2) : val + item.unit;
+          const curTypo = Object.assign({}, (st.settings && st.settings.config && st.settings.config.typography) || {});
+          curTypo[item.field] = val;
+          updateTypographyPreview(curTypo);
+          const partial = {};
+          partial[item.field] = val;
+          scheduleTypographySave(partial, false);
+        });
+      }
+    }
+
+    if (dom.typoResetBtn) {
+      dom.typoResetBtn.addEventListener('click', () => {
+        if (!st.settingsLoaded || dom.typoResetBtn.disabled) return;
+        scheduleTypographySave({ reset: true }, true).then((ok) => {
+          if (ok) showToast('已恢复默认排版设置', false);
+        });
+      });
+    }
+
     if (dom.scroller && typeof dom.scroller.addEventListener === 'function') {
       dom.scroller.addEventListener('scroll', () => {
         if (st.previewOpen && !st.previewPinned) {

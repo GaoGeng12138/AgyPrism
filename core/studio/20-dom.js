@@ -990,6 +990,194 @@
 
     setGrid.appendChild(secTheme);
 
+    // Section: 排版（字体与字号主题，独立叠加于视觉主题）
+    const secTypo = createEl('section', 'ag-st-sec ag-st-sec-typography');
+    secTypo.id = 'ag-st-sec-typography';
+    const typoHead = createEl('div', 'ag-st-sec-head');
+    typoHead.appendChild(createEl('h2', 'ag-st-sec-title', '排版'));
+    const typoActions = createEl('div', 'ag-st-sec-actions');
+    const typoResetBtn = createEl('button', 'ag-st-text-btn', '恢复默认');
+    typoResetBtn.id = 'ag-st-typo-reset';
+    typoResetBtn.type = 'button';
+    typoResetBtn.hidden = true;
+    typoActions.appendChild(typoResetBtn);
+    typoHead.appendChild(typoActions);
+    secTypo.appendChild(typoHead);
+
+    const typoPresetRow = createEl('div', 'ag-st-row is-style-row');
+    const typoPresetInfo = createEl('div', 'ag-st-row-info');
+    const typoPresetLabel = createEl('div', 'ag-st-row-label');
+    typoPresetLabel.appendChild(createEl('span', '', '排版主题'));
+    const typoNote = createEl('div', 'ag-st-inline-note ag-st-bd-style-note');
+    typoNote.id = 'ag-st-typo-note';
+    typoPresetInfo.appendChild(typoPresetLabel);
+    typoPresetInfo.appendChild(typoNote);
+    const typoPresetCtrl = createEl('div', 'ag-st-row-ctrl');
+    const typoPresetSeg = createEl('div', 'ag-st-seg is-bd-style');
+    typoPresetSeg.id = 'ag-st-typo-preset-seg';
+    for (let i = 0; i < TYPOGRAPHY_PRESET_ITEMS.length; i++) {
+      const item = TYPOGRAPHY_PRESET_ITEMS[i];
+      const b = createEl('button', '', item.label);
+      b.type = 'button';
+      b.setAttribute('data-typo-preset', item.val);
+      b.title = item.label + ' · ' + item.note;
+      typoPresetSeg.appendChild(b);
+    }
+    typoPresetCtrl.appendChild(typoPresetSeg);
+    typoPresetRow.appendChild(typoPresetInfo);
+    typoPresetRow.appendChild(typoPresetCtrl);
+    secTypo.appendChild(typoPresetRow);
+
+    const typoPreview = createEl('div', 'ag-st-typo-preview');
+    const typoPreviewBody = createEl(
+      'div',
+      'ag-st-typo-preview-body',
+      '纸墨留白，字距从容。AgyPrism Typography Preview 0123456789'
+    );
+    const typoPreviewCode = createEl(
+      'code',
+      'ag-st-typo-preview-code',
+      'const theme = { font: "mono", size: 13, lineHeight: 1.65 };'
+    );
+    typoPreview.appendChild(typoPreviewBody);
+    typoPreview.appendChild(typoPreviewCode);
+    secTypo.appendChild(typoPreview);
+
+    const typoGrid = createEl('div', 'ag-st-typo-grid');
+    const typoColLeft = createEl('div', 'ag-st-typo-col');
+    const typoColRight = createEl('div', 'ag-st-typo-col');
+
+    function buildFontControl(idPrefix, label, options, placeholder) {
+      const row = createEl('div', 'ag-st-row is-typo-font-row');
+      const info = createEl('div', 'ag-st-row-info');
+      const lbl = createEl('div', 'ag-st-row-label');
+      lbl.appendChild(createEl('span', '', label));
+      info.appendChild(lbl);
+      const ctrl = createEl('div', 'ag-st-row-ctrl is-typo-font-ctrl');
+
+      const dd = createEl('div', 'ag-st-dd');
+      const btn = createEl('button', 'ag-st-dd-trigger');
+      btn.id = idPrefix + '-trigger';
+      btn.type = 'button';
+      btn.setAttribute('aria-haspopup', 'listbox');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-label', label);
+      const labelEl = createEl('span', 'ag-st-dd-label', options[0] ? options[0].label : '');
+      const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      chevron.setAttribute('class', 'ag-st-dd-chevron');
+      chevron.setAttribute('viewBox', '0 0 12 12');
+      chevron.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M2.5 4.25L6 7.75L9.5 4.25');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '1.4');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      chevron.appendChild(path);
+      btn.appendChild(labelEl);
+      btn.appendChild(chevron);
+
+      const menu = createEl('div', 'ag-st-dd-menu');
+      menu.setAttribute('role', 'listbox');
+      menu.setAttribute('aria-label', label);
+      menu.hidden = true;
+
+      const searchBar = createEl('div', 'ag-st-dd-search-bar');
+      const searchInput = createEl('input', 'ag-st-dd-search');
+      searchInput.type = 'text';
+      searchInput.placeholder = '搜索本机字体…';
+      searchInput.setAttribute('aria-label', '搜索' + label);
+      const refreshBtn = createEl('button', 'ag-st-dd-refresh', '↻');
+      refreshBtn.type = 'button';
+      refreshBtn.title = '刷新本机已安装字体';
+      refreshBtn.setAttribute('aria-label', '刷新本机已安装字体');
+      searchBar.appendChild(searchInput);
+      searchBar.appendChild(refreshBtn);
+      menu.appendChild(searchBar);
+
+      const listEl = createEl('div', 'ag-st-dd-list');
+      menu.appendChild(listEl);
+
+      dd.appendChild(btn);
+      dd.appendChild(menu);
+
+      const input = createEl('input', 'ag-st-input');
+      input.id = idPrefix + '-input';
+      input.type = 'text';
+      input.maxLength = 160;
+      input.placeholder = placeholder;
+      input.setAttribute('aria-label', label + '自定义字体名');
+      input.hidden = true;
+      ctrl.appendChild(dd);
+      ctrl.appendChild(input);
+      row.appendChild(info);
+      row.appendChild(ctrl);
+      return { row, dd, btn, labelEl, menu, searchInput, refreshBtn, listEl, input, options, currentVal: '' };
+    }
+
+    const typoSansCtrl = buildFontControl('ag-st-typo-sans', '正文字体', TYPO_SANS_OPTIONS, '输入本机字体名，如 LXGW WenKai');
+    const typoMonoCtrl = buildFontControl('ag-st-typo-mono', '代码字体', TYPO_MONO_OPTIONS, '输入本机等宽字体，如 Maple Mono');
+    typoColLeft.appendChild(typoSansCtrl.row);
+    typoColLeft.appendChild(typoMonoCtrl.row);
+
+    const typoDensityRow = createEl('div', 'ag-st-row');
+    const typoDensityInfo = createEl('div', 'ag-st-row-info');
+    const typoDensityLabel = createEl('div', 'ag-st-row-label');
+    typoDensityLabel.appendChild(createEl('span', '', '界面密度'));
+    typoDensityInfo.appendChild(typoDensityLabel);
+    const typoDensityCtrl = createEl('div', 'ag-st-row-ctrl');
+    const typoDensitySeg = createEl('div', 'ag-st-seg');
+    typoDensitySeg.id = 'ag-st-typo-density-seg';
+    for (let i = 0; i < UI_DENSITY_ITEMS.length; i++) {
+      const item = UI_DENSITY_ITEMS[i];
+      const b = createEl('button', '', item.label);
+      b.type = 'button';
+      b.setAttribute('data-typo-density', item.val);
+      typoDensitySeg.appendChild(b);
+    }
+    typoDensityCtrl.appendChild(typoDensitySeg);
+    typoDensityRow.appendChild(typoDensityInfo);
+    typoDensityRow.appendChild(typoDensityCtrl);
+    typoColLeft.appendChild(typoDensityRow);
+
+    function buildTypoSliderRow(field, label, min, max, step, unit) {
+      const row = createEl('div', 'ag-st-row is-slider-row');
+      const info = createEl('div', 'ag-st-row-info');
+      const lbl = createEl('div', 'ag-st-row-label');
+      lbl.appendChild(createEl('span', '', label));
+      info.appendChild(lbl);
+      const ctrl = createEl('div', 'ag-st-row-ctrl is-slider-ctrl');
+      const input = createEl('input', 'ag-st-slider');
+      input.type = 'range';
+      input.min = String(min);
+      input.max = String(max);
+      input.step = String(step);
+      input.setAttribute('data-typo-slider', field);
+      input.setAttribute('aria-label', label);
+      const valSpan = createEl('span', 'ag-st-slider-val', '--');
+      valSpan.setAttribute('data-typo-val', field);
+      ctrl.appendChild(input);
+      ctrl.appendChild(valSpan);
+      row.appendChild(info);
+      row.appendChild(ctrl);
+      return { row, input, valSpan, field, unit };
+    }
+
+    const typoSliders = [
+      buildTypoSliderRow('chatFontSize', '正文字号', 12, 22, 1, 'px'),
+      buildTypoSliderRow('codeFontSize', '代码字号', 11, 20, 1, 'px'),
+      buildTypoSliderRow('lineHeight', '正文行高', 1.35, 1.95, 0.05, '')
+    ];
+    for (let i = 0; i < typoSliders.length; i++) {
+      typoColRight.appendChild(typoSliders[i].row);
+    }
+
+    typoGrid.appendChild(typoColLeft);
+    typoGrid.appendChild(typoColRight);
+    secTypo.appendChild(typoGrid);
+    setGrid.appendChild(secTypo);
+
     // Section: 显示
     const secDisplay = createEl('section', 'ag-st-sec ag-st-sec-display');
     secDisplay.appendChild(createEl('h2', 'ag-st-sec-title', '显示'));
@@ -1434,6 +1622,18 @@
     dom.bdIntSw = bdIntToggle.sw;
     dom.secDisplay = secDisplay;
     dom.secMods = secMods;
+    dom.secTypo = secTypo;
+    dom.typoResetBtn = typoResetBtn;
+    dom.typoPresetSeg = typoPresetSeg;
+    dom.typoPresetBtns = Array.prototype.slice.call(typoPresetSeg.querySelectorAll('button[data-typo-preset]'));
+    dom.typoNote = typoNote;
+    dom.typoPreviewBody = typoPreviewBody;
+    dom.typoPreviewCode = typoPreviewCode;
+    dom.typoSansDd = typoSansCtrl;
+    dom.typoMonoDd = typoMonoCtrl;
+    dom.typoSliders = typoSliders;
+    dom.typoDensitySeg = typoDensitySeg;
+    dom.typoDensityBtns = Array.prototype.slice.call(typoDensitySeg.querySelectorAll('button[data-typo-density]'));
     dom.scroller = scroller;
     dom.grid = grid;
     dom.segRows = [];

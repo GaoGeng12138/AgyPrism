@@ -456,6 +456,19 @@ func (s *Server) handleToolsList() map[string]any {
 							},
 						},
 					},
+					"typography": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"reset":        map[string]any{"type": "boolean"},
+							"preset":       map[string]any{"type": "string", "enum": []string{"theme", "modern", "editorial", "compact", "comfort"}},
+							"fontSans":     map[string]any{"type": "string", "maxLength": 160},
+							"fontMono":     map[string]any{"type": "string", "maxLength": 160},
+							"chatFontSize": map[string]any{"type": "integer", "minimum": 0, "maximum": 22},
+							"codeFontSize": map[string]any{"type": "integer", "minimum": 0, "maximum": 20},
+							"lineHeight":   map[string]any{"type": "number", "minimum": 0, "maximum": 2.0},
+							"uiDensity":    map[string]any{"type": "string", "enum": []string{"compact", "standard", "comfortable"}},
+						},
+					},
 					"autoUpdate":   map[string]any{"type": "boolean"},
 					"autoRelaunch": map[string]any{"type": "boolean"},
 					"modules":      map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "boolean"}},
@@ -537,6 +550,12 @@ func (s *Server) handleToolsList() map[string]any {
 		{
 			"name":        "studio_reveal_launcher",
 			"description": "Reveal the generated AgyPrism dedicated launcher shortcut in the OS file manager.",
+			"inputSchema": emptySchema,
+			"_meta":       appOnlyMeta,
+		},
+		{
+			"name":        "studio_list_fonts",
+			"description": "Scan and return installed system font families on demand.",
 			"inputSchema": emptySchema,
 			"_meta":       appOnlyMeta,
 		},
@@ -750,6 +769,9 @@ func (s *Server) handleToolsCall(params json.RawMessage) (any, *rpcError, func()
 			return structuredToolResult(map[string]any{"ok": false, "path": p, "error": err.Error()}, true, ""), nil, nil
 		}
 		return structuredToolResult(map[string]any{"ok": true, "path": p}, false, ""), nil, nil
+
+	case "studio_list_fonts":
+		return structuredToolResult(pane.ListSystemFonts(), false, ""), nil, nil
 
 	case "studio_open_issue":
 		var args struct {
