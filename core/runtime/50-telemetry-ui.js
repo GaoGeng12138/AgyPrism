@@ -1541,9 +1541,166 @@
   }
   window.__ag_emit_route_change = emitRouteChangeIfNeeded;
 
+  const HEADER_TELEMETRY_BTN_ID = 'ag-header-telemetry-btn';
+  // 与插件官方 logo.svg 及右侧「用量统计」标签页图标保持完全一致
+  const HEADER_TELEMETRY_ICON_SVG =
+    '<svg class="ag-ht-ico" viewBox="0 0 64 64" width="16" height="16" fill="none" aria-hidden="true">' +
+    '<path class="ag-ht-c3" d="M25.5 13.5H28a5 5 0 0 1 5 5v11" transform="rotate(52 21 44)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path class="ag-ht-c2" d="M25.5 13.5H28a5 5 0 0 1 5 5v11" transform="rotate(26 21 44)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<rect class="ag-ht-c1" x="13" y="13.5" width="20" height="37" rx="5" stroke-width="2.8"/>' +
+    '</svg>';
+  let _headerToggleBusy = false;
+  let _headerSyncTimer = 0;
+
+  // 查找右侧辅助面板标签栏中已打开的「用量统计」标签页
+  function findUsageAuxTab() {
+    const byId = document.querySelector(
+      '[data-testid="side-panel-tab-strip-scroller"] .agy-aux-tab:has(button[data-tab-id="sidecar__agyprism/agyprism__/"])'
+    );
+    if (byId) return byId;
+    const tabs = document.querySelectorAll('[data-testid="side-panel-tab-strip-scroller"] .agy-aux-tab');
+    for (let i = 0; i < tabs.length; i++) {
+      const titleEl = tabs[i].querySelector('.agy-aux-tab-title');
+      const txt = ((titleEl ? titleEl.textContent : tabs[i].textContent) || '').trim();
+      if (txt === '用量统计') return tabs[i];
+    }
+    return null;
+  }
+
+  // 判断右侧辅助面板是否已展开且当前正停留在「用量统计」标签页
+  function isUsageAuxPaneActive() {
+    const auxBtn = document.querySelector('[data-testid="toggle-aux-sidebar"]');
+    if (!auxBtn || auxBtn.getAttribute('aria-expanded') !== 'true') return false;
+    const tab = findUsageAuxTab();
+    if (!tab) return false;
+    const cls = String(tab.className || '');
+    if (/\bbg-secondary\b/.test(cls) && !/\bbg-transparent\b/.test(cls)) return true;
+    const iframe = document.querySelector('iframe[data-testid="sidecar-iframe"]');
+    return !!(iframe && iframe.getBoundingClientRect().width > 0 && !/\bbg-transparent\b/.test(cls));
+  }
+
+  function scheduleHeaderTelemetrySync(delayMs) {
+    if (_headerSyncTimer) clearTimeout(_headerSyncTimer);
+    _headerSyncTimer = setTimeout(() => {
+      _headerSyncTimer = 0;
+      syncHeaderTelemetryBtn();
+    }, delayMs || 150);
+  }
+
+  // 一键展开/切换到右侧「用量统计」AUX_PANE；若当前已在展示则直接收起右侧面板
+  async function toggleUsageAuxPane() {
+    if (_headerToggleBusy || !MODULES.metrics) return;
+    _headerToggleBusy = true;
+    const waitFor = (fn, maxMs) =>
+      new Promise((resolve) => {
+        const first = fn();
+        if (first) return resolve(first);
+        const deadline = Date.now() + (maxMs || 600);
+        const step = () => {
+          const hit = fn();
+          if (hit || Date.now() >= deadline) return resolve(hit || null);
+          setTimeout(step, 40);
+        };
+        setTimeout(step, 40);
+      });
+    try {
+      const auxBtn = document.querySelector('[data-testid="toggle-aux-sidebar"]');
+      if (!auxBtn) return;
+      if (isUsageAuxPaneActive()) {
+        auxBtn.click();
+        return;
+      }
+      if (auxBtn.getAttribute('aria-expanded') !== 'true') {
+        auxBtn.click();
+        await waitFor(
+          () =>
+            document.querySelector('[data-testid="side-panel-tab-strip-scroller"]') ||
+            document.querySelector('[data-testid="side-panel-new-tab-button"]') ||
+            document.querySelector('[data-testid="new-tab-card-extensions"]'),
+          700
+        );
+      }
+      const existingTab = findUsageAuxTab();
+      if (existingTab) {
+        const tabBtn = existingTab.querySelector(
+          'button:not([aria-label*="关闭"]):not([aria-label*="Close"])'
+        );
+        if (tabBtn) tabBtn.click();
+        return;
+      }
+      // 标签栏尚无「用量统计」标签时，依次进入新标签页 → 扩展插件 → 用量统计
+      let extBtn = document.querySelector('[data-testid="new-tab-card-extensions"]');
+      if (!extBtn) {
+        const newTabBtn = document.querySelector('[data-testid="side-panel-new-tab-button"]');
+        if (newTabBtn) {
+          newTabBtn.click();
+          extBtn = await waitFor(() => document.querySelector('[data-testid="new-tab-card-extensions"]'), 700);
+        }
+      }
+      if (!extBtn) return;
+      extBtn.click();
+      const usageItem = await waitFor(() => {
+        const items = document.querySelectorAll('[data-testid="plugins-submenu-item"]');
+        for (let i = 0; i < items.length; i++) {
+          const txt = (items[i].textContent || '').trim();
+          if (txt === '用量统计' || txt.indexOf('用量统计') !== -1 || /agyprism/i.test(txt)) {
+            return items[i];
+          }
+        }
+        return null;
+      }, 700);
+      if (usageItem) usageItem.click();
+    } catch (err) {
+      try {
+        console.warn('[AgyPrism] toggleUsageAuxPane failed:', err);
+      } catch (e) {}
+    } finally {
+      _headerToggleBusy = false;
+      scheduleHeaderTelemetrySync(180);
+    }
+  }
+
+  // 将顶栏「用量统计」快捷按钮挂载在「更多操作（⋮）」按钮紧左侧并同步激活态
+  function syncHeaderTelemetryBtn() {
+    const existing = document.getElementById(HEADER_TELEMETRY_BTN_ID);
+    if (!MODULES.metrics || IS_SWARM_PLUGIN_FRAME) {
+      if (existing) existing.remove();
+      return;
+    }
+    const moreBtn = document.querySelector('[data-testid="titlebar-more-actions"]');
+    if (!moreBtn || !moreBtn.parentElement) return;
+    let btn = existing;
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = HEADER_TELEMETRY_BTN_ID;
+      btn.type = 'button';
+      btn.className =
+        'agy-button agy-button-sm inline-flex items-center font-medium transition-colors select-none outline-none cursor-pointer justify-center disabled:opacity-50 bg-transparent text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:text-foreground focus-visible:bg-secondary h-7 text-base rounded-md gap-1.5 px-2 whitespace-nowrap !text-compact !font-normal text-secondary-foreground ag-header-telemetry-btn';
+      btn.setAttribute('data-ag-no-i18n', '1');
+      btn.setAttribute('aria-label', '用量统计');
+      btn.title = '打开或收起右侧「用量统计」面板';
+      btn.innerHTML = HEADER_TELEMETRY_ICON_SVG + '<span class="ag-ht-lbl">用量统计</span>';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleUsageAuxPane();
+      });
+    }
+    if (btn.parentElement !== moreBtn.parentElement || btn.nextElementSibling !== moreBtn) {
+      moreBtn.parentElement.insertBefore(btn, moreBtn);
+    }
+    const active = isUsageAuxPaneActive();
+    const nextActive = active ? '1' : '0';
+    if (btn.getAttribute('data-active') !== nextActive) {
+      btn.setAttribute('data-active', nextActive);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
   checkRouteAndMountMetrics = function checkRouteAndMountMetrics() {
     emitRouteChangeIfNeeded();
     if (!MODULES.metrics) return;
+    syncHeaderTelemetryBtn();
     const mainCid = extractCascadeId();
     const panes = discoverConversationPanes(mainCid);
     pruneStalePills(panes);
@@ -1657,10 +1814,20 @@
     _closeMetricsTooltip();
   };
   const _onDocClick = (e) => {
+    const t = e && e.target;
+    if (
+      MODULES.metrics &&
+      t &&
+      t.closest &&
+      t.closest(
+        '[data-testid="toggle-aux-sidebar"], .agy-aux-tab, [data-testid="plugins-submenu-item"], [data-testid="side-panel-new-tab-button"]'
+      )
+    ) {
+      scheduleHeaderTelemetrySync(160);
+    }
     if (!window.__ag_tt_pinned && !window.__ag_tt_show_timer && !isMetricsTooltipOpen(metricsTooltipEl())) {
       return;
     }
-    const t = e && e.target;
     if (!t || !t.closest) return;
     if (
       t.closest('.ag-live-metrics-pill') ||
@@ -1694,6 +1861,8 @@
     try {
       const tt = metricsTooltipEl();
       if (tt) tt.remove();
+      const hdrBtn = document.getElementById(HEADER_TELEMETRY_BTN_ID);
+      if (hdrBtn) hdrBtn.remove();
       document.querySelectorAll('.ag-live-metrics-pill').forEach((el) => el.remove());
       document.querySelectorAll('[data-ag-row-mode]').forEach((el) => el.removeAttribute('data-ag-row-mode'));
     } catch (e) {}
@@ -1760,7 +1929,17 @@
       wrappedHistoryPush = null;
       wrappedHistoryReplace = null;
     }
-    for (const staleId of ['ag-live-metrics-pill', 'ag-side-metrics-pill', 'ag-live-metrics-tooltip']) {
+    if (_headerSyncTimer) {
+      clearTimeout(_headerSyncTimer);
+      _headerSyncTimer = 0;
+    }
+    _headerToggleBusy = false;
+    for (const staleId of [
+      'ag-live-metrics-pill',
+      'ag-side-metrics-pill',
+      'ag-live-metrics-tooltip',
+      HEADER_TELEMETRY_BTN_ID
+    ]) {
       const staleEl = document.getElementById(staleId);
       if (staleEl) {
         try { staleEl.remove(); } catch (e) {}

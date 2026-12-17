@@ -1952,3 +1952,48 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
     transform: translateY(0) scale(1);
   }
 }
+
+/* 顶栏「用量统计」快捷入口按钮（挂载在「更多操作 ⋮」左侧，复用原生顶栏按钮体系） */
+#ag-header-telemetry-btn.ag-header-telemetry-btn {
+  flex-shrink: 0;
+  gap: 5px;
+  padding-inline: 8px;
+}
+
+#ag-header-telemetry-btn.ag-header-telemetry-btn .ag-ht-ico {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  opacity: 0.9;
+  transition: opacity 140ms ease;
+}
+
+#ag-header-telemetry-btn.ag-header-telemetry-btn .ag-ht-c1 {
+  stroke: currentColor;
+}
+
+#ag-header-telemetry-btn.ag-header-telemetry-btn .ag-ht-c2 {
+  stroke: #ef5032;
+}
+
+#ag-header-telemetry-btn.ag-header-telemetry-btn .ag-ht-c3 {
+  stroke: #757b8f;
+}
+
+html[data-ag-theme-mode="light"] #ag-header-telemetry-btn.ag-header-telemetry-btn .ag-ht-c2 {
+  stroke: #df4022;
+}
+
+html[data-ag-theme-mode="light"] #ag-header-telemetry-btn.ag-header-telemetry-btn .ag-ht-c3 {
+  stroke: #767c8f;
+}
+
+#ag-header-telemetry-btn.ag-header-telemetry-btn:hover .ag-ht-ico,
+#ag-header-telemetry-btn.ag-header-telemetry-btn[data-active="1"] .ag-ht-ico {
+  opacity: 1;
+}
+
+#ag-header-telemetry-btn.ag-header-telemetry-btn[data-active="1"] {
+  background: var(--ag-ctrl-hover-bg, color-mix(in srgb, var(--foreground, currentColor) 10%, transparent));
+  color: var(--foreground, currentColor);
+}
