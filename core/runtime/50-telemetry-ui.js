@@ -204,9 +204,12 @@
     const { body: bodyEl, state: stateEl } = getPillParts(pill);
     const bodyRaw = bodyEl ? bodyEl.__agShapeRaw || bodyEl.__agRaw || bodyEl.textContent : '';
     const stateRaw = stateEl ? stateEl.textContent : '';
+    const skillBadge = pill.querySelector ? pill.querySelector('.ag-skill-alert-badge') : null;
+    const skillCount = skillBadge ? skillBadge.getAttribute('data-count') || '1' : '';
     if (
       pill.__agLastShapeBody === bodyRaw &&
       pill.__agLastShapeState === stateRaw &&
+      pill.__agLastShapeSkill === skillCount &&
       pill.__agLastShapeObj
     ) {
       return pill.__agLastShapeObj;
@@ -221,11 +224,12 @@
     }
     const stateShape = normalizePillShapeText(stateRaw, false);
     const res = {
-      sig: bodyShape + '|' + stateShape,
-      hasVisibleContent: Boolean(bodyRaw || stateRaw)
+      sig: skillCount + '|' + bodyShape + '|' + stateShape,
+      hasVisibleContent: Boolean(bodyRaw || stateRaw || skillCount)
     };
     pill.__agLastShapeBody = bodyRaw;
     pill.__agLastShapeState = stateRaw;
+    pill.__agLastShapeSkill = skillCount;
     pill.__agLastShapeObj = res;
     return res;
   }
@@ -494,6 +498,9 @@
   }
 
   function showMetricsTooltip(paneKey, pin) {
+    if (typeof window.__ag_hide_skill_tooltip === 'function') {
+      try { window.__ag_hide_skill_tooltip(); } catch (e) {}
+    }
     const res = hydrateTooltipForPane(paneKey);
     if (!res) return false;
     window.__ag_tt_pinned = Boolean(pin);
@@ -517,6 +524,7 @@
     }
     markOpenZone('', false);
   }
+  window.__ag_hide_metrics_tooltip = hideMetricsTooltip;
 
   function scheduleShowMetricsTooltip(paneKey) {
     if (window.__ag_tt_hide_timer) {
@@ -838,6 +846,7 @@
         ' class="ag-live-metrics-text" data-ag-zone="detail"><span class="ag-lm-state"></span><span class="ag-lm-body"></span></span>';
       paintPill(pill, cid ? metricsByCid[cid] : null, '');
 
+      const metricsZone = pill.querySelector('.ag-live-metrics-text') || pill;
       const onEnter = () => {
         const tt = metricsTooltipEl();
         const ownOpen = isMetricsTooltipOpen(tt) && (window.__ag_tt_owner_pane || 'main') === paneKey;
@@ -851,13 +860,13 @@
         if (window.__ag_tt_show_timer) return;
         scheduleShowMetricsTooltip(paneKey);
       };
-      pill.addEventListener('mouseenter', onEnter);
+      metricsZone.addEventListener('mouseenter', onEnter);
 
-      pill.addEventListener('mouseleave', () => {
+      metricsZone.addEventListener('mouseleave', () => {
         scheduleHideMetricsTooltip();
       });
 
-      pill.addEventListener('click', (e) => {
+      metricsZone.addEventListener('click', (e) => {
         e.stopPropagation();
         clearMetricsTooltipTimers();
         const tt = metricsTooltipEl();
@@ -871,6 +880,10 @@
           showMetricsTooltip(paneKey, true);
         }
       });
+    }
+
+    if (typeof window.__ag_sync_skill_badge === 'function') {
+      window.__ag_sync_skill_badge(pill);
     }
 
     const needReobserve =
@@ -1178,7 +1191,13 @@
     const hasActiveStatus = Boolean(
       snap.visualState === 'error' || snap.visualState === 'slow' || snap.isExecuting
     );
-    const showPill = Boolean(MODULES.metrics && (hasData || hasActiveStatus));
+    const hasSkillAlert = Boolean(
+      paneKey === 'main' &&
+      MODULES.skillHealth &&
+      typeof window.__ag_has_skill_alert === 'function' &&
+      window.__ag_has_skill_alert()
+    );
+    const showPill = Boolean((MODULES.metrics && (hasData || hasActiveStatus)) || hasSkillAlert);
 
     let pill = document.getElementById(pillId);
     if (showPill && !pill) {
@@ -1192,6 +1211,9 @@
 
       let pillShapeChanged = false;
       if (showPill) {
+        if (typeof window.__ag_sync_skill_badge === 'function' && window.__ag_sync_skill_badge(pill)) {
+          pillShapeChanged = true;
+        }
         if (!(hasData && paintedCid && curCid === paintedCid)) {
           const prevShape = readPillShapeSig(pill).sig;
           const fallbackLabel =
@@ -1203,7 +1225,7 @@
               ? (snap.chipText || '生成中…')
               : '';
           paintPill(pill, m, fallbackLabel);
-          pillShapeChanged = prevShape !== readPillShapeSig(pill).sig;
+          if (prevShape !== readPillShapeSig(pill).sig) pillShapeChanged = true;
         }
       } else {
         paintPill(pill, null, '');

@@ -251,7 +251,7 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   --ag-lm-shim-err-hi: var(--error, #FB7185);
 }
 
-:where(#ag-live-metrics-tooltip, #ag-telemetry-dock, #ag-telemetry-hover) {
+:where(#ag-live-metrics-tooltip, #ag-skill-health-tooltip, #ag-telemetry-dock, #ag-telemetry-hover) {
   --ag-tt-bg: var(--ag-menu-bg, var(--popover, var(--card, #FFFFFF)));
   --ag-dk-bg: var(--background, #FAFAFB);
   --ag-tt-border: var(--border, rgba(15, 23, 42, 0.11));
@@ -286,7 +286,7 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   --ag-c-crit-bg: color-mix(in srgb, var(--error, #B81B1B) 10%, transparent);
 }
 
-:where(html[data-ag-theme-mode="dark"], html:not([data-ag-theme-mode="light"])[data-theme="dark"], html:not([data-ag-theme-mode="light"]):is(.dark, .theme-dark, .dark-theme), html:not([data-ag-theme-mode="light"]) body.dark, html:not([data-ag-theme-mode="light"]) body.theme-dark, html:not([data-ag-theme-mode="light"]) body.dark-theme) :where(#ag-live-metrics-tooltip, #ag-telemetry-dock, #ag-telemetry-hover) {
+:where(html[data-ag-theme-mode="dark"], html:not([data-ag-theme-mode="light"])[data-theme="dark"], html:not([data-ag-theme-mode="light"]):is(.dark, .theme-dark, .dark-theme), html:not([data-ag-theme-mode="light"]) body.dark, html:not([data-ag-theme-mode="light"]) body.theme-dark, html:not([data-ag-theme-mode="light"]) body.dark-theme) :where(#ag-live-metrics-tooltip, #ag-skill-health-tooltip, #ag-telemetry-dock, #ag-telemetry-hover) {
   --ag-tt-bg: var(--ag-menu-bg, var(--popover, var(--card, #242426)));
   --ag-dk-bg: var(--background, #1C1C1D);
   --ag-tt-border: var(--border, rgba(255, 255, 255, 0.095));
@@ -1996,4 +1996,381 @@ html[data-ag-theme-mode="light"] #ag-header-telemetry-btn.ag-header-telemetry-bt
 #ag-header-telemetry-btn.ag-header-telemetry-btn[data-active="1"] {
   background: var(--ag-ctrl-hover-bg, color-mix(in srgb, var(--foreground, currentColor) 10%, transparent));
   color: var(--foreground, currentColor);
+}
+
+/* Skill 解析异常徽章（挂载在主界面实时用量胶囊左侧，自适应窄宽降级） */
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill) .ag-skill-alert-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  margin-right: 3px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--ag-lm-crit, #B81B1B) 28%, transparent);
+  border-radius: var(--ag-theme-pill-radius, 6px);
+  background: var(--ag-lm-crit-bg, color-mix(in srgb, var(--error, #B81B1B) 10%, transparent));
+  color: var(--ag-lm-crit, #B81B1B);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill) .ag-skill-alert-badge:hover,
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill) .ag-skill-alert-badge[data-open="1"] {
+  background: color-mix(in srgb, var(--ag-lm-crit, #B81B1B) 18%, transparent);
+  border-color: color-mix(in srgb, var(--ag-lm-crit, #B81B1B) 46%, transparent);
+}
+
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill) .ag-skill-alert-badge .ag-sh-ico {
+  font-size: 10px;
+  line-height: 1;
+}
+
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill) .ag-skill-alert-badge .ag-sh-txt-short,
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill) .ag-skill-alert-badge .ag-sh-txt-min {
+  display: none;
+}
+
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill):is([data-ag-fit="short"], [data-ag-fit="units"]) .ag-skill-alert-badge .ag-sh-txt-full {
+  display: none;
+}
+
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill):is([data-ag-fit="short"], [data-ag-fit="units"]) .ag-skill-alert-badge .ag-sh-txt-short {
+  display: inline;
+}
+
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill)[data-ag-fit="min"] .ag-skill-alert-badge .ag-sh-txt-full,
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill)[data-ag-fit="min"] .ag-skill-alert-badge .ag-sh-txt-short {
+  display: none;
+}
+
+:is(#ag-live-metrics-pill, .ag-live-metrics-pill)[data-ag-fit="min"] .ag-skill-alert-badge .ag-sh-txt-min {
+  display: inline;
+}
+
+/* Skill 异常详情浮层（完全对齐 #ag-live-metrics-tooltip 视觉体系，零 backdrop-filter） */
+#ag-skill-health-tooltip {
+  position: fixed;
+  z-index: 2147483002;
+  width: 356px;
+  max-width: calc(100vw - 24px);
+  border-radius: 12px;
+  border: 1px solid var(--ag-tt-border);
+  background: var(--ag-tt-bg);
+  color: var(--ag-tt-ink);
+  box-shadow: var(--ag-tt-shadow);
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", sans-serif);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow: visible;
+  display: none;
+}
+
+/* 底部/顶部指向触发徽章的小三角箭头（无描边纯色融合） */
+#ag-skill-health-tooltip::before {
+  content: "";
+  position: absolute;
+  left: var(--ag-sh-arrow-x, 48px);
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  background: var(--ag-tt-bg);
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+#ag-skill-health-tooltip[data-placement="below"]::before {
+  bottom: auto;
+  top: -5px;
+}
+
+/* 透明悬停桥接区：精确填补徽章与浮层之间的 9px 缝隙，不覆盖徽章本体避免 hover 震荡 */
+#ag-skill-health-tooltip::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 10px;
+  background: transparent;
+}
+
+#ag-skill-health-tooltip[data-placement="below"]::after {
+  bottom: auto;
+  top: -10px;
+}
+
+#ag-skill-health-tooltip .ag-sh-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+#ag-skill-health-tooltip .ag-sh-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 8px;
+}
+
+#ag-skill-health-tooltip .ag-sh-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+#ag-skill-health-tooltip .ag-sh-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ag-c-crit);
+  flex-shrink: 0;
+}
+
+#ag-skill-health-tooltip .ag-sh-title {
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--ag-tt-ink);
+}
+
+#ag-skill-health-tooltip .ag-sh-count {
+  padding: 0 6px;
+  height: 17px;
+  line-height: 17px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--ag-c-crit-bg);
+  color: var(--ag-c-crit);
+}
+
+#ag-skill-health-tooltip .ag-sh-head-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+#ag-skill-health-tooltip .ag-sh-rescan,
+#ag-skill-health-tooltip .ag-sh-close {
+  border: none;
+  background: var(--ag-tt-surface);
+  color: var(--ag-tt-ink-2);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+#ag-skill-health-tooltip .ag-sh-close {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+}
+
+#ag-skill-health-tooltip .ag-sh-rescan:hover:not(:disabled),
+#ag-skill-health-tooltip .ag-sh-close:hover {
+  background: var(--ag-tt-surface-active);
+  color: var(--ag-tt-ink);
+}
+
+#ag-skill-health-tooltip button:focus {
+  outline: none;
+}
+
+#ag-skill-health-tooltip button:focus-visible {
+  outline: 1.5px solid var(--ag-tt-accent);
+  outline-offset: 1px;
+}
+
+#ag-skill-health-tooltip .ag-sh-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 10px 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  background: var(--ag-tt-surface);
+  color: var(--ag-tt-ink-2);
+}
+
+#ag-skill-health-tooltip .ag-sh-banner.is-ok {
+  background: color-mix(in srgb, var(--ag-c-cache) 14%, transparent);
+  color: var(--ag-c-cache);
+}
+
+#ag-skill-health-tooltip .ag-sh-banner.is-err {
+  background: var(--ag-c-crit-bg);
+  color: var(--ag-c-crit);
+}
+
+#ag-skill-health-tooltip .ag-sh-undo-btn {
+  border: none;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  color: inherit;
+  border-radius: 5px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease;
+}
+
+#ag-skill-health-tooltip .ag-sh-undo-btn:hover {
+  background: color-mix(in srgb, currentColor 26%, transparent);
+}
+
+#ag-skill-health-tooltip .ag-sh-list {
+  overflow-y: auto;
+  max-height: 290px;
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#ag-skill-health-tooltip .ag-sh-item {
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: none;
+  background: var(--ag-tt-surface);
+}
+
+#ag-skill-health-tooltip .ag-sh-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+#ag-skill-health-tooltip .ag-sh-name {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--ag-tt-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ag-skill-health-tooltip .ag-sh-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+#ag-skill-health-tooltip .ag-sh-scope,
+#ag-skill-health-tooltip .ag-sh-line {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ag-tt-surface-hover);
+  color: var(--ag-tt-ink-3);
+}
+
+#ag-skill-health-tooltip .ag-sh-msg {
+  font-size: 11.5px;
+  color: var(--ag-c-crit);
+  margin-bottom: 4px;
+  word-break: break-word;
+}
+
+#ag-skill-health-tooltip .ag-sh-path {
+  font-size: 10.5px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  color: var(--ag-tt-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 8px;
+}
+
+#ag-skill-health-tooltip .ag-sh-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#ag-skill-health-tooltip .ag-sh-btn {
+  border: none;
+  background: var(--ag-tt-surface-hover);
+  color: var(--ag-tt-ink-2);
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+
+#ag-skill-health-tooltip .ag-sh-btn:hover:not(:disabled) {
+  background: var(--ag-tt-surface-active);
+  color: var(--ag-tt-ink);
+}
+
+#ag-skill-health-tooltip .ag-sh-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#ag-skill-health-tooltip .ag-sh-btn.is-primary {
+  background: var(--ag-tt-accent);
+  color: var(--ag-seg-active-fg, var(--primary-foreground, #ffffff));
+  font-weight: 600;
+}
+
+#ag-skill-health-tooltip .ag-sh-btn.is-primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+#ag-skill-health-tooltip .ag-sh-btn[data-copied="1"] {
+  background: color-mix(in srgb, var(--ag-c-cache) 16%, transparent);
+  color: var(--ag-c-cache);
+}
+
+#ag-skill-health-tooltip .ag-sh-ro-tag {
+  font-size: 10.5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  color: var(--ag-tt-ink-3);
+  background: var(--ag-tt-surface-hover);
+}
+
+#ag-skill-health-tooltip .ag-sh-empty,
+#ag-skill-health-tooltip .ag-sh-foot {
+  padding: 10px 12px;
+  font-size: 11px;
+  color: var(--ag-tt-ink-3);
+  text-align: center;
+}
+
+#ag-skill-health-tooltip .ag-sh-foot {
+  border-top: 1px solid var(--ag-tt-hairline);
+  padding: 7px 12px;
 }

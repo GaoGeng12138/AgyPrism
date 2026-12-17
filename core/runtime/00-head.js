@@ -18,6 +18,7 @@
       theme: true,
       i18n: true,
       metrics: true,
+      skillHealth: true,
       zoomShortcuts: true,
       customCss: true,
       customJs: true
@@ -33,7 +34,7 @@
   const AG_THEME_SDK = { createLiveScene: null, blobUrl: null };
   const DEFAULT_PRESET = boot.preset || 'light';
   const DEFAULT_EXCLUDE_I18N =
-    'code, pre, kbd, samp, textarea, input, style, script, noscript, [contenteditable="true"], [data-markdown-root], [data-testid="user-message-content"], .agy-user-bubble, .monaco-editor, .monaco-diff-editor, .xterm, [class*="onyx-key"], .prose, .markdown, [class*="chat-message"], [class*="group/file-title"], [class*="file-title"], [class*="file-path"], [data-path], [data-file-path], [data-testid="breadcrumb-segment"], [data-testid="conversation-row-sidebar"] a[href^="/c/"], [data-testid="conversation-row-sidebar"] span.truncate, [data-testid="conversation-row-history"] a[href^="/c/"], [data-testid="conversation-row-history"] span.truncate, [data-testid="conversation-navigator-turn"], #ag-live-metrics-pill, .ag-live-metrics-pill, #ag-live-metrics-tooltip';
+    'code, pre, kbd, samp, textarea, input, style, script, noscript, [contenteditable="true"], [data-markdown-root], [data-testid="user-message-content"], .agy-user-bubble, .monaco-editor, .monaco-diff-editor, .xterm, [class*="onyx-key"], .prose, .markdown, [class*="chat-message"], [class*="group/file-title"], [class*="file-title"], [class*="file-path"], [data-path], [data-file-path], [data-testid="breadcrumb-segment"], [data-testid="conversation-row-sidebar"] a[href^="/c/"], [data-testid="conversation-row-sidebar"] span.truncate, [data-testid="conversation-row-history"] a[href^="/c/"], [data-testid="conversation-row-history"] span.truncate, [data-testid="conversation-navigator-turn"], #ag-live-metrics-pill, .ag-live-metrics-pill, #ag-live-metrics-tooltip, #ag-skill-health-tooltip';
 
   const SELECTORS = Object.assign(
     {
@@ -846,6 +847,9 @@
         localStorage.removeItem('ag_telemetry_dock_scope');
       }
     } catch (e) {}
+    if (typeof window.__ag_cleanup_skill_health === 'function') {
+      try { window.__ag_cleanup_skill_health(); } catch (e) {}
+    }
     releaseGlobalMediaCaches();
     window.__ag_hook_chunk_rev = 0;
     window.__ag_theme_hook_revs = null;

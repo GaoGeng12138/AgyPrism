@@ -182,6 +182,7 @@
     { key: 'theme', feature: 'theme', label: '主题外观' },
     { key: 'i18n', feature: 'i18n', label: '中文界面' },
     { key: 'metrics', feature: 'metrics', label: '实时用量' },
+    { key: 'skillHealth', feature: 'metrics', label: 'Skill 异常检测' },
     { key: 'zoomShortcuts', feature: 'fixes', label: '快捷键缩放' },
     { key: 'customCss', feature: '', label: '自定义样式' },
     { key: 'customJs', feature: '', label: '自定义脚本', hint: '加载 user/custom.js 自定义脚本。' }
