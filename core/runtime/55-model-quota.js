@@ -149,13 +149,19 @@
       if (resetMs > 0 && resetMs <= Date.now()) {
         return { pct: 100, resetMs: 0 };
       }
+      if (b.exhausted === true) {
+        return { pct: 0, resetMs };
+      }
       const raw =
         b.remainingFraction !== undefined
           ? b.remainingFraction
           : b.remaining && typeof b.remaining === 'object'
             ? (b.remaining.remainingFraction !== undefined ? b.remaining.remainingFraction : b.remaining.case === 'remainingFraction' ? b.remaining.value : b.remaining.value)
             : b.remaining;
-      if (raw === undefined || raw === null || raw === '') return null;
+      if (raw === undefined || raw === null || raw === '') {
+        // Proto3 会省略值为 0 的 float 字段；存在未来 resetTime 但缺失 remainingFraction 时视为已耗尽（0%）
+        return resetMs > Date.now() ? { pct: 0, resetMs } : null;
+      }
       const num = Number(raw);
       if (!Number.isFinite(num) || num < 0 || num > 1) return null;
       return { pct: Math.max(0, Math.min(100, Math.round(num * 100))), resetMs };
@@ -344,13 +350,59 @@
       return map;
     }
 
+    // 从当前会话的 RESOURCE_EXHAUSTED 报错中提取实时耗尽窗口与重置时间，避免官方配额缓存延迟造成误报「100% 充裕」
+    function readExhaustedOverride() {
+      const m = window.__ag_last_metrics;
+      if (!m || typeof m !== 'object') return null;
+      const st = m.status && typeof m.status === 'object' ? m.status : null;
+      const stats = m.stats && typeof m.stats === 'object' ? m.stats : null;
+      if (st && st.state && st.state !== 'error') return null;
+      const msg = String((st && st.lastErrorMsg) || (stats && stats.lastErrorMsg) || '').trim();
+      if (!msg || !/RESOURCE_EXHAUSTED|usage limit reached|quota.*exhausted/i.test(msg)) return null;
+      // 剔除「Switch to ... models」引导切换建议，避免将当前受限家族误判为推荐切换的目标家族
+      const primaryMsg = msg.replace(/switch\s+to\b[^.;\n]*/gi, '');
+      let family = '';
+      if (/third[- ]?party|claude|anthropic|gpt|openai/i.test(primaryMsg)) family = 'Claude';
+      else if (/gemini/i.test(primaryMsg)) family = 'Gemini';
+      else {
+        const trigger = document.querySelector('[data-testid="model-selector-trigger"]');
+        const triggerText = readRawText(trigger);
+        family = triggerText ? familyOfLabel(triggerText) : '';
+      }
+      if (!family) return null;
+      const cadence = /weekly|7[- ]?day|week/i.test(msg) ? 'weekly' : '5h';
+      let resetMs = 0;
+      const rm = msg.match(/resets?\s+in\s+(?:(\d+)\s*d)?\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?/i);
+      if (rm && (rm[1] || rm[2] || rm[3] || rm[4])) {
+        const sec =
+          (Number(rm[1] || 0) * 86400) +
+          (Number(rm[2] || 0) * 3600) +
+          (Number(rm[3] || 0) * 60) +
+          Number(rm[4] || 0);
+        if (sec > 0) {
+          const baseMs = Number(m.updatedAtMs || (stats && stats.updatedAtMs) || 0) || Date.now();
+          resetMs = baseMs + sec * 1000;
+          if (resetMs <= Date.now()) return null;
+        }
+      }
+      return { family, cadence, resetMs };
+    }
+
     function getQuotaFamilies() {
       const live5h = getLive5hByFamily();
-      // 优先使用官方同源 summaryGroups（与「查看用量」100% 对齐），并用 live GetUserStatus 保鲜 5h 窗口
+      const exhausted = readExhaustedOverride();
+      let list;
+      // 优先使用官方同源 summaryGroups（与「查看用量」100% 对齐）；
+      // GetUserStatus 对第三方模型（如 Claude）常返回占位 100% + 5h，因此仅当 live5h 更低时才用于保鲜，绝不反向覆盖更低额度
       if (summaryGroups.length) {
-        return summaryGroups.map((g) => {
+        list = summaryGroups.map((g) => {
           const live = live5h[g.family];
-          const w5 = live ? { pct: live.pct, resetMs: live.resetMs || (g.win5h ? g.win5h.resetMs : 0) } : g.win5h;
+          let w5 = g.win5h;
+          if (!w5) {
+            w5 = live ? { pct: live.pct, resetMs: live.resetMs } : null;
+          } else if (live && live.pct < w5.pct) {
+            w5 = { pct: live.pct, resetMs: live.resetMs || w5.resetMs };
+          }
           return {
             id: g.id,
             name: g.shortName || g.name,
@@ -361,20 +413,34 @@
             resetWeekly: g.winWeekly ? g.winWeekly.resetMs : 0
           };
         });
+      } else {
+        // 兜底：若尚无 summaryGroups，则按 live5h 分组
+        const order = ['Gemini', 'Claude', 'Other'];
+        list = order
+          .filter((k) => live5h[k])
+          .map((k) => ({
+            id: k,
+            name: k,
+            family: k,
+            pct5h: live5h[k].pct,
+            reset5h: live5h[k].resetMs,
+            pctWeekly: null,
+            resetWeekly: 0
+          }));
       }
-      // 兜底：若尚无 summaryGroups，则按 live5h 分组
-      const order = ['Gemini', 'Claude', 'Other'];
-      return order
-        .filter((k) => live5h[k])
-        .map((k) => ({
-          id: k,
-          name: k,
-          family: k,
-          pct5h: live5h[k].pct,
-          reset5h: live5h[k].resetMs,
-          pctWeekly: null,
-          resetWeekly: 0
-        }));
+      if (exhausted) {
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].family !== exhausted.family) continue;
+          if (exhausted.cadence === 'weekly') {
+            list[i].pctWeekly = 0;
+            if (exhausted.resetMs) list[i].resetWeekly = exhausted.resetMs;
+          } else {
+            list[i].pct5h = 0;
+            if (exhausted.resetMs) list[i].reset5h = exhausted.resetMs;
+          }
+        }
+      }
+      return list;
     }
 
     function getActiveFamilyQuota() {
@@ -386,15 +452,18 @@
       const families = getQuotaFamilies();
       const matchedFam = families.find((f) => f.family === triggerFam) || families[0] || null;
 
-      // 同时检查 GetUserStatus 里对当前精确模型的实时 5h 分数
+      // 同时检查 GetUserStatus 里对当前精确模型的实时 5h 分数（同样遵循只向更低值保鲜，防止占位 100% 覆盖真实低额度）
       const exactLive = triggerText ? matchQuota(triggerText) : null;
       let pct5h = matchedFam ? matchedFam.pct5h : null;
       let reset5h = matchedFam ? matchedFam.reset5h : 0;
       let label = matchedFam ? matchedFam.name : triggerFam;
       if (exactLive && typeof exactLive.remainingFraction === 'number') {
         const rms = parseTimeMs(exactLive.resetTime);
-        pct5h = rms > 0 && rms <= Date.now() ? 100 : Math.max(0, Math.min(100, Math.round(exactLive.remainingFraction * 100)));
-        reset5h = rms || reset5h;
+        const exactPct = rms > 0 && rms <= Date.now() ? 100 : Math.max(0, Math.min(100, Math.round(exactLive.remainingFraction * 100)));
+        if (pct5h === null || exactPct < pct5h) {
+          pct5h = exactPct;
+          reset5h = rms || reset5h;
+        }
         label = exactLive.label || label;
       }
       if (pct5h === null && (!matchedFam || matchedFam.pctWeekly === null)) return null;
@@ -637,7 +706,7 @@
 
       const vals = [active.pct5h, active.pctWeekly].filter((v) => v !== null);
       const healthPct = vals.length ? Math.min(...vals) : 100;
-      const statusText = healthPct >= 50 ? '充裕' : healthPct >= 20 ? '适中' : '紧张';
+      const statusText = healthPct <= 0 ? '已耗尽' : healthPct >= 50 ? '充裕' : healthPct >= 20 ? '适中' : '紧张';
       const statusLevel = healthPct >= 50 ? 'high' : healthPct >= 20 ? 'mid' : 'low';
 
       const tabsHtml = families
