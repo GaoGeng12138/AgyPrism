@@ -127,6 +127,85 @@ type Updater struct {
 	status         Status
 	applying       bool
 	rolledBackFrom string
+	cacheMtime     int64
+}
+
+func (u *Updater) cachePath() string {
+	if strings.TrimSpace(u.cfg.RootDir) == "" {
+		return ""
+	}
+	return filepath.Join(u.cfg.RootDir, "logs", "update-check.json")
+}
+
+// 持久化最近一次非错误的检查结果，供 sidecar 与 mcp 进程共享更新提示状态（置于 logs/ 下避免触发根目录文件监听）。
+func (u *Updater) saveCheckCache(res CheckResult) {
+	p := u.cachePath()
+	if p == "" || res.Status == "error" || res.CheckedAt <= 0 {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return
+	}
+	raw, err := json.Marshal(res)
+	if err != nil {
+		return
+	}
+	if err := os.WriteFile(p, raw, 0o600); err == nil {
+		if fi, statErr := os.Stat(p); statErr == nil {
+			u.mu.Lock()
+			u.cacheMtime = fi.ModTime().UnixNano()
+			u.mu.Unlock()
+		}
+	}
+}
+
+func (u *Updater) clearCheckCache() {
+	p := u.cachePath()
+	if p == "" {
+		return
+	}
+	_ = os.Remove(p)
+	u.mu.Lock()
+	u.cacheMtime = 0
+	u.mu.Unlock()
+}
+
+func (u *Updater) syncFromCacheLocked() {
+	p := u.cachePath()
+	if p == "" || u.applying || (u.status.Phase != "" && u.status.Phase != "idle") {
+		return
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		return
+	}
+	mtime := fi.ModTime().UnixNano()
+	if mtime == u.cacheMtime {
+		return
+	}
+	u.cacheMtime = mtime
+	var cached CheckResult
+	if !shared.ReadJSONFile(p, &cached) {
+		return
+	}
+	cur := normalizeVer(u.cfg.CurrentVersion)
+	if cur == "" || normalizeVer(cached.CurrentVersion) != cur || cached.CheckedAt <= u.status.CheckedAt {
+		return
+	}
+	latest := normalizeVer(cached.LatestVersion)
+	avail := latest != "" && CompareVersion(latest, cur) > 0
+	cached.CurrentVersion = cur
+	cached.LatestVersion = latest
+	cached.UpdateAvailable = avail
+	u.last = &cached
+	u.status.CurrentVersion = cur
+	u.status.LatestVersion = latest
+	u.status.UpdateAvailable = avail
+	u.status.CheckStatus = cached.Status
+	u.status.ReleaseNote = cached.ReleaseNote
+	u.status.ReleaseURL = cached.ReleaseURL
+	u.status.CheckedAt = cached.CheckedAt
+	u.status.Error = ""
 }
 
 func New(cfg Config) *Updater {
@@ -155,13 +234,22 @@ func New(cfg Config) *Updater {
 			CurrentVersion: normalizeVer(cfg.CurrentVersion),
 		},
 	}
+	u.mu.Lock()
+	u.syncFromCacheLocked()
+	u.mu.Unlock()
 	return u
 }
 
 func (u *Updater) Status() Status {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	u.syncFromCacheLocked()
 	return u.status
+}
+
+func (u *Updater) UpdateAvailable() bool {
+	st := u.Status()
+	return st.UpdateAvailable && st.LatestVersion != "" && st.Phase != "done"
 }
 
 func (u *Updater) currentVersion() string {
@@ -355,7 +443,6 @@ func (u *Updater) MaybeAutoApplyCached() bool {
 
 func (u *Updater) finishCheck(res CheckResult) CheckResult {
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	u.last = &res
 	if !u.applying {
 		u.status.Phase = "idle"
@@ -370,6 +457,8 @@ func (u *Updater) finishCheck(res CheckResult) CheckResult {
 		u.status.ReleaseURL = res.ReleaseURL
 		u.status.CheckedAt = res.CheckedAt
 	}
+	u.mu.Unlock()
+	u.saveCheckCache(res)
 	return res
 }
 
@@ -540,6 +629,7 @@ func (u *Updater) runApply(ctx context.Context) error {
 	u.status.Error = ""
 	u.mu.Unlock()
 
+	u.clearCheckCache()
 	u.triggerPostSwap(bin)
 	return nil
 }
@@ -679,6 +769,7 @@ func (u *Updater) Rollback() (RollbackResult, error) {
 	}
 	u.mu.Unlock()
 
+	u.clearCheckCache()
 	u.triggerPostSwap(bin)
 
 	return RollbackResult{Version: curVer, PrevVersion: prevVer, RestoredTo: bin, MetadataSynced: metaErr == nil}, nil

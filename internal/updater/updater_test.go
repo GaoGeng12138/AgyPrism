@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -345,5 +346,53 @@ func TestApplyFailureRollsBackCompletelyAndPreservesPrevAcrossRetry(t *testing.T
 				t.Fatal("stale reference should be pruned after successful retry")
 			}
 		})
+	}
+}
+
+func TestCheckCacheSharedAcrossProcesses(t *testing.T) {
+	rootDir := t.TempDir()
+	pluginDir := filepath.Join(t.TempDir(), "plugin")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/releases/latest" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"tag_name":"v0.7.0","body":"新版本特性"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	sidecarUpd := New(Config{
+		CurrentVersion: "0.6.0",
+		PluginDir:      pluginDir,
+		RootDir:        rootDir,
+		APIBaseURL:     srv.URL,
+	})
+	res := sidecarUpd.Check(context.Background())
+	if !res.UpdateAvailable || res.LatestVersion != "0.7.0" {
+		t.Fatalf("expected update 0.7.0 available, got %+v", res)
+	}
+
+	// 模拟独立启动的 MCP 进程读取同一 RootDir 下的检查缓存
+	mcpUpd := New(Config{
+		CurrentVersion: "0.6.0",
+		PluginDir:      pluginDir,
+		RootDir:        rootDir,
+		APIBaseURL:     srv.URL,
+	})
+	if !mcpUpd.UpdateAvailable() {
+		t.Fatalf("expected mcpUpd to pick up cached update, got %+v", mcpUpd.Status())
+	}
+
+	// 升级到 0.7.0 后应忽略旧版本的缓存
+	upgradedUpd := New(Config{
+		CurrentVersion: "0.7.0",
+		PluginDir:      pluginDir,
+		RootDir:        rootDir,
+		APIBaseURL:     srv.URL,
+	})
+	if upgradedUpd.UpdateAvailable() {
+		t.Fatalf("expected upgradedUpd to ignore stale cache, got %+v", upgradedUpd.Status())
 	}
 }
