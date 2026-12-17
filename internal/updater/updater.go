@@ -177,6 +177,18 @@ func (u *Updater) syncFromCacheLocked() {
 	}
 	fi, err := os.Stat(p)
 	if err != nil {
+		// 缓存文件被另一进程（如 MCP 进程更新成功后）删除时，立即清除本进程残留的更新提示状态。
+		if os.IsNotExist(err) && u.cacheMtime != 0 {
+			cur := normalizeVer(u.cfg.CurrentVersion)
+			u.cacheMtime = 0
+			u.last = nil
+			u.status.UpdateAvailable = false
+			u.status.LatestVersion = cur
+			u.status.CheckStatus = "up_to_date"
+			u.status.ReleaseNote = ""
+			u.status.ReleaseURL = ""
+			u.status.Error = ""
+		}
 		return
 	}
 	mtime := fi.ModTime().UnixNano()
@@ -189,7 +201,16 @@ func (u *Updater) syncFromCacheLocked() {
 		return
 	}
 	cur := normalizeVer(u.cfg.CurrentVersion)
-	if cur == "" || normalizeVer(cached.CurrentVersion) != cur || cached.CheckedAt <= u.status.CheckedAt {
+	if cur == "" {
+		return
+	}
+	if normalizeVer(cached.CurrentVersion) != cur {
+		// 当前进程版本已变化，清理过期的旧版本检查缓存。
+		_ = os.Remove(p)
+		u.cacheMtime = 0
+		return
+	}
+	if cached.CheckedAt <= u.status.CheckedAt {
 		return
 	}
 	latest := normalizeVer(cached.LatestVersion)

@@ -385,6 +385,12 @@ func TestCheckCacheSharedAcrossProcesses(t *testing.T) {
 		t.Fatalf("expected mcpUpd to pick up cached update, got %+v", mcpUpd.Status())
 	}
 
+	// 模拟 MCP 进程更新成功后清除缓存，sidecar 侧应立即同步取消更新红点
+	mcpUpd.clearCheckCache()
+	if sidecarUpd.UpdateAvailable() {
+		t.Fatalf("expected sidecarUpd to clear update badge after cache removal, got %+v", sidecarUpd.Status())
+	}
+
 	// 升级到 0.7.0 后应忽略旧版本的缓存
 	upgradedUpd := New(Config{
 		CurrentVersion: "0.7.0",

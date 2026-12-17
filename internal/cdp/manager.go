@@ -734,8 +734,8 @@ func (t *target) inject() bool {
 		kind = "swarm iframe"
 	}
 	fmt.Printf("[Daemon] Injected (%s) into %s %s [%s]\n", patchVersion, kind, t.id, t.ep().Channel)
-	if !t.isSwarm && t.m.updateAvailable.Load() {
-		t.syncUpdateBadge(true)
+	if !t.isSwarm {
+		t.syncUpdateBadge(t.m.updateAvailable.Load())
 	}
 	t.lastActivity = time.Now()
 	return true

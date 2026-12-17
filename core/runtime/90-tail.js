@@ -54,10 +54,14 @@
       const title = String(el.getAttribute('data-ag-orig-title') || el.getAttribute('title') || '');
       const rawTxt = typeof el.textContent === 'string' ? el.textContent.replace(/\s+/g, ' ').trim() : '';
       const txt = rawTxt.length <= 48 ? rawTxt : '';
+      // 仅精确匹配插件导航入口，避免误伤名称含 AgyPrism 的项目或对话项
+      const exactEntryRe = /^(?:agyprism(?:\s+studio)?|主题工坊)$/i;
       const isStudio =
         /agyprism/i.test(sidecarId) ||
         /\/studio(?:$|[/?#])/i.test(href) ||
-        /\bagyprism\b|主题工坊/i.test(aria + ' ' + title + ' ' + txt);
+        exactEntryRe.test(aria.trim()) ||
+        exactEntryRe.test(title.trim()) ||
+        exactEntryRe.test(txt);
       if (isStudio) {
         if (el.getAttribute('data-ag-studio-entry') !== '1') {
           el.setAttribute('data-ag-studio-entry', '1');
