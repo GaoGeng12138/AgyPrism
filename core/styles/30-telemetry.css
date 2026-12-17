@@ -2197,8 +2197,8 @@ html[data-ag-theme-mode="light"] #ag-header-telemetry-btn.ag-header-telemetry-bt
 }
 
 #ag-skill-health-tooltip button:focus-visible {
-  outline: 1.5px solid var(--ag-tt-accent);
-  outline-offset: 1px;
+  outline: none;
+  background: var(--ag-tt-surface-active);
 }
 
 #ag-skill-health-tooltip .ag-sh-banner {

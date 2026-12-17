@@ -18,7 +18,11 @@ const (
 
 func DefaultTargetDir() string {
 	if pd := strings.TrimSpace(os.Getenv("PLUGIN_DATA")); pd != "" && !strings.Contains(pd, "${") {
-		return filepath.Clean(pd)
+		clean := filepath.Clean(pd)
+		// 仅采纳属于 AgyPrism 自身的 PLUGIN_DATA，避免在其他插件子进程（如 agy-fast）中运行 CLI 时被误污染。
+		if strings.EqualFold(filepath.Base(clean), InstallDirName) {
+			return clean
+		}
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".gemini", "antigravity", "plugin_data", InstallDirName)
