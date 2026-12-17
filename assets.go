@@ -3,7 +3,7 @@ package agyprism
 import "embed"
 
 // Release builds override Version via -ldflags "-X github.com/GaoGeng12138/AgyPrism.Version=x.y.z".
-var Version = "0.6.2"
+var Version = "0.6.3"
 
 //go:embed core
 var CoreFS embed.FS

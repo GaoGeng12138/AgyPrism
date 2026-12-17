@@ -1,6 +1,6 @@
 ﻿; AgyPrism Windows Standard Setup Wizard (Inno Setup 6)
 #ifndef AppVersion
-  #define AppVersion "0.6.2"
+  #define AppVersion "0.6.3"
 #endif
 #ifndef BinPath
   #define BinPath "..\..\target\agyprism-windows-amd64.exe"
