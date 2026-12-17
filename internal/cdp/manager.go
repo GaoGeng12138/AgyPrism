@@ -17,6 +17,7 @@ import (
 	"github.com/GaoGeng12138/AgyPrism/internal/bundle"
 	"github.com/GaoGeng12138/AgyPrism/internal/metrics"
 	"github.com/GaoGeng12138/AgyPrism/internal/shared"
+	"github.com/GaoGeng12138/AgyPrism/internal/skills"
 )
 
 const targetDiscoveryInterval = 12500 * time.Millisecond
@@ -215,6 +216,7 @@ type Manager struct {
 	hasLastMetricsCfg  bool
 
 	metrics *metrics.Source
+	skills  *skills.Manager
 
 	subMu     sync.Mutex
 	subSeq    int
@@ -267,6 +269,33 @@ func (m *Manager) LedgerSnapshot(days int) *metrics.LedgerSnapshot {
 		return &metrics.LedgerSnapshot{Days: days}
 	}
 	return m.metrics.LedgerSnapshot(days)
+}
+
+// SetSkillManager 绑定 Skill 健康度管理器，用于向主界面推送解析异常并响应修复/定位操作。
+func (m *Manager) SetSkillManager(sm *skills.Manager) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.skills = sm
+	m.mu.Unlock()
+}
+
+// BroadcastSkillHealth 将最新 Skill 健康度快照推送到所有已挂载的主界面目标。
+func (m *Manager) BroadcastSkillHealth() {
+	if m == nil {
+		return
+	}
+	for _, t := range m.snapshot() {
+		if t.isSwarm || !t.confirmed() {
+			continue
+		}
+		go func(tgt *target) {
+			tgt.opMu.Lock()
+			defer tgt.opMu.Unlock()
+			tgt.syncSkillHealth(false)
+		}(t)
+	}
 }
 
 func (m *Manager) WatchPaneCid(cid string) {
@@ -428,6 +457,7 @@ type target struct {
 	pushed            map[string]pushedSession
 	lastQuotaSig      string
 	lastLedgerSig     string
+	lastSkillSig      string
 	evalScriptID      string
 	modeScriptID      string
 	loadedThemes      map[string]bool
@@ -904,10 +934,53 @@ func (t *target) syncLedgerBrief(forcePush bool) {
 	t.lastActivity = time.Now()
 }
 
+func (t *target) syncSkillHealth(forcePush bool) {
+	if t.isSwarm || !t.confirmed() || t.m == nil {
+		return
+	}
+	t.m.mu.Lock()
+	sm := t.m.skills
+	t.m.mu.Unlock()
+	if sm == nil {
+		return
+	}
+	cfg := t.m.bundle.Config()
+	if !cfg.Enabled || !cfg.ModuleOn("skillHealth") {
+		if !forcePush && t.lastSkillSig == "off" {
+			return
+		}
+		t.send("Runtime.evaluate", map[string]any{
+			"expression":    `(window.__ag_set_skill_health && window.__ag_set_skill_health({"sig":"off","failedCount":0,"items":[]}))`,
+			"returnByValue": false,
+		})
+		t.lastSkillSig = "off"
+		t.lastActivity = time.Now()
+		return
+	}
+	snap := sm.Snapshot()
+	if snap == nil {
+		return
+	}
+	if !forcePush && snap.Sig == t.lastSkillSig {
+		return
+	}
+	b, err := shared.MarshalNoEscape(snap)
+	if err != nil {
+		return
+	}
+	t.send("Runtime.evaluate", map[string]any{
+		"expression":    "(window.__ag_set_skill_health && window.__ag_set_skill_health(" + string(b) + "))",
+		"returnByValue": false,
+	})
+	t.lastSkillSig = snap.Sig
+	t.lastActivity = time.Now()
+}
+
 func (t *target) syncMetricsOpts(probeCids, forcePush bool) {
 	if t.isSwarm || !t.confirmed() {
 		return
 	}
+	t.syncSkillHealth(forcePush)
 	cfg := t.m.bundle.Config()
 	if !cfg.ModuleOn("metrics") || !cfg.Enabled || t.m.metrics == nil {
 		if len(t.lastWatchedCids) > 0 {
@@ -1024,6 +1097,7 @@ func (t *target) handshake() bool {
 		t.send("Runtime.addBinding", map[string]any{"name": "__agRequestTheme"})
 		t.send("Runtime.addBinding", map[string]any{"name": "__agRequestBoot"})
 		t.send("Runtime.addBinding", map[string]any{"name": "__agLeasePing"})
+		t.send("Runtime.addBinding", map[string]any{"name": "__agSkillAction"})
 	}
 	ok := t.inject()
 	t.updateNewDocScript()
@@ -1128,6 +1202,37 @@ func (t *target) handleEvent(msg *Message) {
 					"returnByValue": false,
 				})
 				t.lastActivity = time.Now()
+			}()
+		case "__agSkillAction":
+			rawPayload := p.Payload
+			go func() {
+				t.m.mu.Lock()
+				sm := t.m.skills
+				t.m.mu.Unlock()
+				if sm == nil {
+					return
+				}
+				var req skills.ActionRequest
+				if err := json.Unmarshal([]byte(rawPayload), &req); err != nil {
+					return
+				}
+				res := sm.HandleAction(req)
+				b, err := shared.MarshalNoEscape(res)
+				if err != nil {
+					return
+				}
+				t.opMu.Lock()
+				if t.confirmed() {
+					t.send("Runtime.evaluate", map[string]any{
+						"expression":    "(window.__ag_on_skill_action_result && window.__ag_on_skill_action_result(" + string(b) + "))",
+						"returnByValue": false,
+					})
+					if res.Snapshot != nil {
+						t.lastSkillSig = res.Snapshot.Sig
+					}
+					t.lastActivity = time.Now()
+				}
+				t.opMu.Unlock()
 			}()
 		}
 		return

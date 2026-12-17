@@ -30,8 +30,8 @@ var FeatureGroups = []FeatureGroup{
 		Aliases:   []string{"i18n", "zh", "cn", "chinese", "locale", "l10n", "translate"},
 	},
 	{
-		ID: "metrics", ConfigKeys: []string{"metrics"},
-		CoreFiles: []string{"styles/30-telemetry.css", "runtime/30-antigravity-probe.js", "runtime/40-status-machine.js", "runtime/45-telemetry-render.js", "runtime/50-telemetry-ui.js", "runtime/55-model-quota.js"},
+		ID: "metrics", ConfigKeys: []string{"metrics", "skillHealth"},
+		CoreFiles: []string{"styles/30-telemetry.css", "runtime/30-antigravity-probe.js", "runtime/40-status-machine.js", "runtime/45-telemetry-render.js", "runtime/50-telemetry-ui.js", "runtime/55-model-quota.js", "runtime/56-skill-health.js"},
 		Aliases:   []string{"metrics", "status", "telemetry", "stats", "panel", "metricscapsule"},
 	},
 	{

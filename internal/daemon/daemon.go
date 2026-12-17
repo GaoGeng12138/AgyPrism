@@ -24,6 +24,7 @@ import (
 	"github.com/GaoGeng12138/AgyPrism/internal/metrics"
 	"github.com/GaoGeng12138/AgyPrism/internal/pane"
 	"github.com/GaoGeng12138/AgyPrism/internal/shared"
+	"github.com/GaoGeng12138/AgyPrism/internal/skills"
 	"github.com/GaoGeng12138/AgyPrism/internal/updater"
 )
 
@@ -417,6 +418,14 @@ func Run(opts Options) {
 	}
 	ls := metrics.NewLSClientFromEnv()
 	mgr := cdp.NewManager(ctrl, ls, opts.Cli.RunOnce, opts.Cli.SafeMode)
+	var skillMgr *skills.Manager
+	if !opts.Cli.RunOnce {
+		backupDir := filepath.Join(opts.RootDir, "backups", "skills")
+		skillMgr = skills.NewManager(skills.DefaultScanConfig(), backupDir, func(_ *skills.Snapshot) {
+			mgr.BroadcastSkillHealth()
+		})
+		mgr.SetSkillManager(skillMgr)
+	}
 	if !opts.Cli.RunOnce && opts.SpawnRelaunch != nil {
 		rc := cdp.NewRelaunchController()
 		rc.Spawn = opts.SpawnRelaunch
@@ -526,6 +535,57 @@ func Run(opts Options) {
 	if upd != nil {
 		mgr.SetUpdateAvailable(upd.UpdateAvailable())
 		go RunAutoUpdateLoop(context.Background(), opts.RootDir, upd, 5*time.Second, UpdateCheckInterval, mgr.SetUpdateAvailable)
+	}
+	if skillMgr != nil {
+		// 延迟 1.5s 执行首次 Skill 扫描，避开宿主启动与首帧注入高峰；之后仅由文件事件驱动重扫。
+		var skillDebounceMu sync.Mutex
+		var skillDebounce *time.Timer
+		scheduleSkillRescan := func() {
+			curCfg := ctrl.Config()
+			if !curCfg.ModuleOn("skillHealth") {
+				return
+			}
+			skillDebounceMu.Lock()
+			if skillDebounce != nil {
+				skillDebounce.Stop()
+			}
+			skillDebounce = time.AfterFunc(500*time.Millisecond, func() {
+				skillMgr.Rescan(false)
+			})
+			skillDebounceMu.Unlock()
+		}
+		var stopSkillWatch func()
+		time.AfterFunc(1500*time.Millisecond, func() {
+			curCfg := ctrl.Config()
+			if !curCfg.ModuleOn("skillHealth") {
+				return
+			}
+			skillMgr.Rescan(true)
+			dirs := skillMgr.WatchDirs()
+			if len(dirs) > 0 {
+				specs := make([]watchDirSpec, 0, len(dirs))
+				for _, d := range dirs {
+					specs = append(specs, watchDirSpec{path: d, recursive: true})
+				}
+				if stop, ok := startConfigWatcher(specs, scheduleSkillRescan); ok {
+					skillDebounceMu.Lock()
+					stopSkillWatch = stop
+					skillDebounceMu.Unlock()
+				}
+			}
+		})
+		defer func() {
+			skillDebounceMu.Lock()
+			if skillDebounce != nil {
+				skillDebounce.Stop()
+			}
+			stopFn := stopSkillWatch
+			stopSkillWatch = nil
+			skillDebounceMu.Unlock()
+			if stopFn != nil {
+				stopFn()
+			}
+		}()
 	}
 
 	// Watch DevToolsActivePort parent directories only while detached so Antigravity launches attach immediately without noise during normal use.

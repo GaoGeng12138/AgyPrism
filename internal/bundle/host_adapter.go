@@ -7,7 +7,7 @@ import (
 )
 
 func telemetryScopeSelectors(themeID, mode string) string {
-	const targets = `#ag-live-metrics-tooltip`
+	const targets = `:is(#ag-live-metrics-tooltip, #ag-skill-health-tooltip)`
 	if mode == "dark" {
 		return strings.Join([]string{
 			fmt.Sprintf(`html[data-ag-theme="%s"][data-ag-theme-mode="dark"] %s`, themeID, targets),
@@ -164,8 +164,8 @@ html[data-ag-theme="%s"] :is(#ag-live-metrics-pill, .ag-live-metrics-pill)[data-
   border-top: none !important;
 }
 
-html[data-ag-theme="%s"] #ag-live-metrics-tooltip,
-html[data-ag-theme="%s"] #ag-live-metrics-tooltip::before {
+html[data-ag-theme="%s"] :is(#ag-live-metrics-tooltip, #ag-skill-health-tooltip),
+html[data-ag-theme="%s"] :is(#ag-live-metrics-tooltip, #ag-skill-health-tooltip)::before {
   border: none !important;
 }
 

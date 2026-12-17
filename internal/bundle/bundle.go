@@ -13,7 +13,7 @@ import (
 	"github.com/GaoGeng12138/AgyPrism/internal/shared"
 )
 
-var ModuleKeys = []string{"theme", "i18n", "metrics", "zoomShortcuts", "customCss", "customJs"}
+var ModuleKeys = []string{"theme", "i18n", "metrics", "skillHealth", "zoomShortcuts", "customCss", "customJs"}
 
 // OptionalModuleKeys are valid runtime-only module toggles preserved by install without exposing them as default toggles.
 var OptionalModuleKeys = []string{"nativeThemeYield", "cdpAutoRelaunch"}
