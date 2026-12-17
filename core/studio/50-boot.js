@@ -905,7 +905,7 @@
       (versionMeta &&
         typeof versionMeta.getAttribute === 'function' &&
         String(versionMeta.getAttribute('content') || '').trim()) ||
-      '0.6.4';
+      '0.6.5';
     const app = new mcpSdk.App({ name: 'AgyPrism Studio', version: studioVersion }, {}, { autoResize: false });
     mcpApp = app;
 
