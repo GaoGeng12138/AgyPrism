@@ -79,6 +79,7 @@ type SettingsPatch struct {
 	SceneResolution    *string                                  `json:"sceneResolution"`
 	SceneQuality       *string                                  `json:"sceneQuality"`
 	ThemeSettings      map[string]*bundle.ThemeBackdropOverride `json:"themeSettings"`
+	Typography         *bundle.TypographyPatch                  `json:"typography"`
 	AutoUpdate         *bool                                    `json:"autoUpdate"`
 	AutoRelaunch       *bool                                    `json:"autoRelaunch"`
 	Modules            map[string]bool                          `json:"modules"`
@@ -120,6 +121,7 @@ type SettingsValues struct {
 	SceneResolution    string                                  `json:"sceneResolution"`
 	SceneQuality       string                                  `json:"sceneQuality"`
 	ThemeSettings      map[string]bundle.ThemeBackdropOverride `json:"themeSettings"`
+	Typography         bundle.TypographyConfig                 `json:"typography"`
 	AutoUpdate         bool                                    `json:"autoUpdate"`
 	AutoRelaunch       bool                                    `json:"autoRelaunch"`
 	Modules            map[string]bool                         `json:"modules"`
@@ -691,6 +693,11 @@ func (a *API) buildSettingsViewWithPacks(get func(string) (any, bool), corrupt b
 		rawThemeSettings = v
 	}
 	themeSettings := bundle.ParseThemeSettingsMap(rawThemeSettings)
+	var rawTypography any
+	if v, ok := get("typography"); ok {
+		rawTypography = v
+	}
+	typography := bundle.ParseTypographyConfig(rawTypography)
 	enabled := !corrupt
 	if !corrupt {
 		if v, ok := get("enabled"); ok {
@@ -791,6 +798,7 @@ func (a *API) buildSettingsViewWithPacks(get func(string) (any, bool), corrupt b
 			SceneResolution:    sceneResolution,
 			SceneQuality:       sceneQuality,
 			ThemeSettings:      themeSettings,
+			Typography:         typography,
 			AutoUpdate:         autoUpdate,
 			AutoRelaunch:       autoRelaunch,
 			Modules:            mods,
@@ -860,6 +868,12 @@ func (a *API) saveSettingsInternal(patch SettingsPatch, includePreview bool) (St
 		}
 	}
 
+	if patch.Typography != nil {
+		if _, err := bundle.MergeTypographyConfig(bundle.TypographyConfig{}, *patch.Typography); err != nil {
+			return StudioSnapshot{}, settingsValidationError{"无效的排版参数：" + err.Error()}
+		}
+	}
+
 	if patch.Theme != nil {
 		want := strings.TrimSpace(*patch.Theme)
 		allowed := a.userCustomJSEnabled()
@@ -921,6 +935,20 @@ func (a *API) saveSettingsInternal(patch SettingsPatch, includePreview bool) (St
 			doc.Delete("themeSettings")
 		} else {
 			doc.Set("themeSettings", currentMap)
+		}
+	}
+	if patch.Typography != nil {
+		existingTypoRaw, _ := doc.Get("typography")
+		currentTypo := bundle.ParseTypographyConfig(existingTypoRaw)
+		mergedTypo, err := bundle.MergeTypographyConfig(currentTypo, *patch.Typography)
+		if err != nil {
+			a.cfgMu.Unlock()
+			return StudioSnapshot{}, settingsValidationError{"无效的排版参数：" + err.Error()}
+		}
+		if mergedTypo.IsEmpty() {
+			doc.Delete("typography")
+		} else {
+			doc.Set("typography", mergedTypo)
 		}
 	}
 	if patch.AutoUpdate != nil {

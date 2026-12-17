@@ -276,7 +276,7 @@
     } catch (e) {}
   }
 
-  const ORDERED_STYLE_IDS = ['agyprism-style', 'ag-theme-tokens', 'ag-theme-pack', 'ag-user-theme-vars', 'ag-user-custom-style', 'ag-update-badge-style'];
+  const ORDERED_STYLE_IDS = ['agyprism-style', 'ag-theme-tokens', 'ag-theme-pack', 'ag-typography-preset', 'ag-user-theme-vars', 'ag-user-custom-style', 'ag-update-badge-style'];
   const USE_ADOPTED_SHEETS = Boolean(
     typeof CSSStyleSheet === 'function' &&
       CSSStyleSheet.prototype &&
@@ -611,6 +611,124 @@
     }
   }
 
+  let hasThemeVarChatFontSize = false;
+  let hasTypoChatFontSize = false;
+
+  function syncCustomFontSizeAttr() {
+    if (hasThemeVarChatFontSize || hasTypoChatFontSize) {
+      document.documentElement.setAttribute('data-ag-custom-font-size', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-ag-custom-font-size');
+    }
+  }
+
+  const TYPOGRAPHY_PRESETS = Object.freeze({
+    theme: null,
+    modern: {
+      fontSans: "'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif",
+      fontMono: "'SF Mono', 'Fira Code', Menlo, Monaco, ui-monospace, SFMono-Regular, 'PingFang SC', Consolas, monospace",
+      chatFontSize: 15,
+      codeFontSize: 13,
+      lineHeight: 1.65
+    },
+    editorial: {
+      fontSans: "'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'STSong', 'LXGW WenKai', Georgia, 'Times New Roman', serif",
+      fontMono: "'JetBrains Mono', 'Cascadia Code', 'SF Mono', Consolas, ui-monospace, monospace",
+      chatFontSize: 16,
+      codeFontSize: 13,
+      lineHeight: 1.75
+    },
+    compact: {
+      fontSans: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
+      fontMono: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'SF Mono', Consolas, ui-monospace, monospace",
+      chatFontSize: 14,
+      codeFontSize: 12,
+      lineHeight: 1.52
+    },
+    comfort: {
+      fontSans: "'PingFang SC', 'Microsoft YaHei UI', 'Hiragino Sans GB', 'Inter', -apple-system, system-ui, sans-serif",
+      fontMono: "'Cascadia Code', 'JetBrains Mono', 'SF Mono', Consolas, ui-monospace, monospace",
+      chatFontSize: 17,
+      codeFontSize: 15,
+      lineHeight: 1.78
+    }
+  });
+
+  const FONT_STACK_FALLBACK_SANS = "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif";
+  const FONT_STACK_FALLBACK_MONO = "'SF Mono', Consolas, ui-monospace, monospace";
+
+  function buildFontStack(raw, kind) {
+    const clean = String(raw || '').trim().replace(/[;{}\r\n\\<>]/g, '');
+    if (!clean) return '';
+    if (/url\s*\(|@import|expression\s*\(/i.test(clean)) return '';
+    const fallback = kind === 'mono' ? FONT_STACK_FALLBACK_MONO : FONT_STACK_FALLBACK_SANS;
+    if (clean.indexOf(',') !== -1) {
+      return `${clean}, ${fallback}`;
+    }
+    const quoted = /^['"].*['"]$/.test(clean) ? clean : `'${clean.replace(/'/g, '')}'`;
+    return `${quoted}, ${fallback}`;
+  }
+
+  function applyTypographyConfig(rawCfg) {
+    const cfg = rawCfg && typeof rawCfg === 'object' ? rawCfg : {};
+    const presetKey = typeof cfg.preset === 'string' && Object.prototype.hasOwnProperty.call(TYPOGRAPHY_PRESETS, cfg.preset)
+      ? cfg.preset
+      : 'theme';
+    const preset = TYPOGRAPHY_PRESETS[presetKey];
+
+    const customSans = buildFontStack(cfg.fontSans, 'sans');
+    const customMono = buildFontStack(cfg.fontMono, 'mono');
+    const fontSans = customSans || (preset ? preset.fontSans : '');
+    const fontMono = customMono || (preset ? preset.fontMono : '');
+
+    const rawChat = Number(cfg.chatFontSize || 0);
+    const chatSize = rawChat >= 12 && rawChat <= 22 ? Math.round(rawChat) : (preset ? preset.chatFontSize : 0);
+    const rawCode = Number(cfg.codeFontSize || 0);
+    const codeSize = rawCode >= 11 && rawCode <= 20 ? Math.round(rawCode) : (preset ? preset.codeFontSize : 0);
+    const rawLH = Number(cfg.lineHeight || 0);
+    const lineHeight = rawLH >= 1.3 && rawLH <= 2.0 ? Math.round(rawLH * 100) / 100 : (preset ? preset.lineHeight : 0);
+    const density = cfg.uiDensity === 'compact' || cfg.uiDensity === 'comfortable' ? cfg.uiDensity : 'standard';
+
+    const decls = [];
+    if (fontSans) decls.push(`--ag-typo-font-sans: ${fontSans};`);
+    if (fontMono) decls.push(`--ag-typo-font-mono: ${fontMono};`);
+    if (chatSize > 0) decls.push(`--ag-typo-chat-font-size: ${chatSize}px;`);
+    if (codeSize > 0) decls.push(`--ag-typo-code-font-size: ${codeSize}px;`);
+    if (lineHeight > 0) decls.push(`--ag-typo-line-height: ${lineHeight};`);
+
+    if (decls.length === 0) {
+      clearStyleSlot('ag-typography-preset');
+    } else {
+      setStyleSlot('ag-typography-preset', `:root, html[data-ag-theme] { ${decls.join(' ')} }`);
+    }
+
+    if (presetKey !== 'theme') {
+      document.documentElement.setAttribute('data-ag-typography-preset', presetKey);
+    } else {
+      document.documentElement.removeAttribute('data-ag-typography-preset');
+    }
+
+    hasTypoChatFontSize = chatSize > 0;
+    syncCustomFontSizeAttr();
+
+    if (codeSize > 0) {
+      document.documentElement.setAttribute('data-ag-custom-code-font-size', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-ag-custom-code-font-size');
+    }
+    if (lineHeight > 0) {
+      document.documentElement.setAttribute('data-ag-custom-line-height', 'true');
+    } else {
+      document.documentElement.removeAttribute('data-ag-custom-line-height');
+    }
+    if (density !== 'standard') {
+      document.documentElement.setAttribute('data-ag-ui-density', density);
+    } else {
+      document.documentElement.removeAttribute('data-ag-ui-density');
+    }
+  }
+  window.__ag_apply_typography = applyTypographyConfig;
+
   function applyThemeVars(varsObj) {
     const keys = Object.keys(varsObj || {});
     const decls = [];
@@ -642,11 +760,8 @@
       setStyleSlot('ag-user-theme-vars', `${selectors} { ${decls.join(' ')} }`);
     }
 
-    if (varsObj && varsObj['--ag-chat-font-size']) {
-      document.documentElement.setAttribute('data-ag-custom-font-size', 'true');
-    } else {
-      document.documentElement.removeAttribute('data-ag-custom-font-size');
-    }
+    hasThemeVarChatFontSize = Boolean(varsObj && varsObj['--ag-chat-font-size']);
+    syncCustomFontSizeAttr();
   }
 
   function releaseGlobalMediaCaches() {
@@ -899,6 +1014,7 @@
     window.__ag_style_ready = false;
     window.__ag_body_ready = false;
     applyThemeVars({});
+    applyTypographyConfig({});
     for (const attr of [
       'data-ag-theme',
       'data-ag-preset',
@@ -908,6 +1024,10 @@
       'data-ag-page-type',
       'data-ag-os',
       'data-ag-custom-font-size',
+      'data-ag-custom-code-font-size',
+      'data-ag-custom-line-height',
+      'data-ag-typography-preset',
+      'data-ag-ui-density',
       'data-ag-dynamic-bg',
       'data-ag-scene-res',
       'data-ag-scene-quality',
@@ -1003,6 +1123,7 @@
     document.documentElement.setAttribute('data-ag-page-type', 'plugin');
   }
   if (MODULES.theme !== false) {
+    applyTypographyConfig(boot.typography);
     applyThemeVars(THEME_VARS);
   } else {
     unmountActiveThemeHook();
@@ -1017,7 +1138,8 @@
     window.__ag_native_theme_active = false;
     window.__ag_backdrop_prefs = null;
     applyThemeVars({});
-    for (const attr of ['data-ag-theme', 'data-ag-preset', 'data-ag-theme-mode', 'data-ag-native-theme', 'data-ag-icon-pack', 'data-ag-custom-font-size', 'data-ag-dynamic-bg', 'data-ag-scene-res', 'data-ag-scene-quality', 'data-ag-wallpaper', 'data-ag-canvas-stage', 'data-ag-view', 'data-ag-backdrop-style', 'data-ag-clean-chat', 'data-ag-chrome-blur', 'data-ag-has-hole']) {
+    applyTypographyConfig({});
+    for (const attr of ['data-ag-theme', 'data-ag-preset', 'data-ag-theme-mode', 'data-ag-native-theme', 'data-ag-icon-pack', 'data-ag-custom-font-size', 'data-ag-custom-code-font-size', 'data-ag-custom-line-height', 'data-ag-typography-preset', 'data-ag-ui-density', 'data-ag-dynamic-bg', 'data-ag-scene-res', 'data-ag-scene-quality', 'data-ag-wallpaper', 'data-ag-canvas-stage', 'data-ag-view', 'data-ag-backdrop-style', 'data-ag-clean-chat', 'data-ag-chrome-blur', 'data-ag-has-hole']) {
       document.documentElement.removeAttribute(attr);
     }
     for (const v of [

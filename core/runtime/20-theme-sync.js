@@ -215,6 +215,11 @@
     if (typeof prefs.sceneQuality === 'string' && MODULES.theme !== false) {
       applySceneQualityPref(prefs.sceneQuality);
     }
+    if (Object.prototype.hasOwnProperty.call(prefs, 'typography') && MODULES.theme !== false) {
+      if (typeof window.__ag_apply_typography === 'function') {
+        window.__ag_apply_typography(prefs.typography);
+      }
+    }
     if (Object.prototype.hasOwnProperty.call(prefs, 'themeSettings')) {
       themeSettingsMap =
         prefs.themeSettings && typeof prefs.themeSettings === 'object'

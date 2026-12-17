@@ -67,10 +67,15 @@ type PaletteDockStyle struct {
 }
 
 type PaletteTypography struct {
-	Display     string `json:"display,omitempty"`
-	NumFont     string `json:"numFont,omitempty"`
-	WeightLight int    `json:"weightLight,omitempty"`
-	WeightBold  int    `json:"weightBold,omitempty"`
+	Display      string  `json:"display,omitempty"`
+	NumFont      string  `json:"numFont,omitempty"`
+	BodyFont     string  `json:"bodyFont,omitempty"`
+	MonoFont     string  `json:"monoFont,omitempty"`
+	ChatFontSize int     `json:"chatFontSize,omitempty"`
+	CodeFontSize int     `json:"codeFontSize,omitempty"`
+	LineHeight   float64 `json:"lineHeight,omitempty"`
+	WeightLight  int     `json:"weightLight,omitempty"`
+	WeightBold   int     `json:"weightBold,omitempty"`
 }
 
 type PaletteRadius struct {

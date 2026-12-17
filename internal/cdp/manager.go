@@ -819,7 +819,7 @@ func (t *target) applyPrefs(cfg bundle.ActiveConfig) {
 	if cfg.Enabled && cfg.ModuleOn("theme") && cfg.Theme != "" && !t.hasLoadedTheme(cfg.Theme) {
 		t.pushThemeChunk(cfg.Theme)
 	}
-	prefs := map[string]any{"theme": cfg.Theme}
+	prefs := map[string]any{"theme": cfg.Theme, "typography": cfg.Typography}
 	if !t.isSwarm {
 		prefs["telemetryLayout"] = cfg.TelemetryLayout
 		prefs["telemetryCacheMode"] = cfg.TelemetryCacheMode

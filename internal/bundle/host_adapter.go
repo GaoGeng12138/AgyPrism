@@ -229,6 +229,22 @@ func hostSharedBlock(themeID string, p ThemePalette) string {
 	if v := p.Typography.NumFont; v != "" {
 		decls = append(decls, fmt.Sprintf("  --ag-theme-num-font: %s;", v))
 	}
+	if v := strings.TrimSpace(p.Typography.BodyFont); v != "" {
+		decls = append(decls, fmt.Sprintf("  --ag-theme-font-sans: %s;", v))
+	}
+	if v := strings.TrimSpace(p.Typography.MonoFont); v != "" {
+		decls = append(decls, fmt.Sprintf("  --ag-theme-font-mono: %s;", v))
+	}
+	if p.Typography.ChatFontSize >= 12 && p.Typography.ChatFontSize <= 22 {
+		decls = append(decls, fmt.Sprintf("  --ag-theme-chat-font-size: %dpx;", p.Typography.ChatFontSize))
+	}
+	if p.Typography.CodeFontSize >= 11 && p.Typography.CodeFontSize <= 20 {
+		decls = append(decls, fmt.Sprintf("  --ag-theme-code-font-size: %dpx;", p.Typography.CodeFontSize))
+	}
+	if p.Typography.LineHeight >= 1.3 && p.Typography.LineHeight <= 2.0 {
+		lh := strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", p.Typography.LineHeight), "0"), ".")
+		decls = append(decls, fmt.Sprintf("  --ag-theme-line-height: %s;", lh))
+	}
 	if v := strings.TrimSpace(p.Radius.Base); v != "" {
 		decls = append(decls, fmt.Sprintf("  --ag-radius: %s;", v))
 	}
@@ -269,6 +285,18 @@ func hostSharedBlock(themeID string, p ThemePalette) string {
 		blocks = append(blocks, fmt.Sprintf(
 			"html[data-ag-theme=%q],\nhtml[data-ag-theme=%q] body,\nhtml[data-ag-theme=%q] body[data-agy-theme],\nhtml[data-ag-theme=%q] body[data-agy-font] {\n%s\n}",
 			themeID, themeID, themeID, themeID, strings.Join(wDecls, "\n"),
+		))
+	}
+	if p.Typography.ChatFontSize >= 12 && p.Typography.ChatFontSize <= 22 {
+		blocks = append(blocks, fmt.Sprintf(
+			"html[data-ag-theme=%q]:not([data-ag-native-theme=\"active\"]) :is([data-markdown-root], [data-testid=\"user-message-content\"], [data-testid=\"user-message-content\"] .select-text, .agy-user-bubble, .prose, .markdown, .chat-message) {\n  font-size: var(--ag-chat-font-size);\n}",
+			themeID,
+		))
+	}
+	if p.Typography.CodeFontSize >= 11 && p.Typography.CodeFontSize <= 20 {
+		blocks = append(blocks, fmt.Sprintf(
+			"html[data-ag-theme=%q]:not([data-ag-native-theme=\"active\"]) :is([data-markdown-root], .prose, .markdown, .chat-message) :is(pre, code, .md-code-surface pre, .md-code-surface code) {\n  font-size: var(--ag-code-font-size);\n}",
+			themeID,
 		))
 	}
 	return strings.Join(blocks, "\n\n")

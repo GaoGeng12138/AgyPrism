@@ -37,6 +37,7 @@ type bootPayloadWire struct {
 	SceneResolution    string                           `json:"sceneResolution"`
 	SceneQuality       string                           `json:"sceneQuality"`
 	ThemeSettings      map[string]ThemeBackdropOverride `json:"themeSettings,omitempty"`
+	Typography         TypographyConfig                 `json:"typography,omitempty"`
 	CSSText            string                           `json:"cssText"`
 	CustomCSS          string                           `json:"customCss"`
 	ThemeVars          map[string]any                   `json:"themeVars"`
@@ -563,6 +564,7 @@ func buildSwarmPlan(src Source, cfg ActiveConfig, st *stageBuildState, manifests
 		DynamicBackground:  false,
 		SceneResolution:    sceneRes,
 		SceneQuality:       cfg.SceneQuality,
+		Typography:         cfg.Typography,
 		CSSText:            baseCSS,
 		CustomCSS:          st.baseBoot.CustomCSS,
 		ThemeVars:          cfg.ThemeVars,
@@ -573,6 +575,7 @@ func buildSwarmPlan(src Source, cfg ActiveConfig, st *stageBuildState, manifests
 			Enabled: cfg.Enabled, Channel: cfg.Channel, Theme: cfg.Theme, Preset: cfg.Preset,
 			TelemetryLayout: cfg.TelemetryLayout, TelemetryCacheMode: cfg.TelemetryCacheMode,
 			DynamicBackground: false, SceneResolution: sceneRes, SceneQuality: cfg.SceneQuality,
+			Typography:   cfg.Typography,
 			ContextLimit: cfg.ContextLimit,
 			Modules:      swarmMods, ThemeVars: cfg.ThemeVars,
 		},
@@ -598,6 +601,7 @@ type bootPayload struct {
 	SceneResolution    string                           `json:"sceneResolution"`
 	SceneQuality       string                           `json:"sceneQuality"`
 	ThemeSettings      map[string]ThemeBackdropOverride `json:"themeSettings,omitempty"`
+	Typography         TypographyConfig                 `json:"typography,omitempty"`
 	CSSText            string                           `json:"cssText"`
 	CustomCSS          string                           `json:"customCss"`
 	ThemeVars          map[string]any                   `json:"themeVars"`
@@ -621,6 +625,7 @@ type bootUserConfig struct {
 	SceneResolution    string                           `json:"sceneResolution"`
 	SceneQuality       string                           `json:"sceneQuality"`
 	ThemeSettings      map[string]ThemeBackdropOverride `json:"themeSettings,omitempty"`
+	Typography         TypographyConfig                 `json:"typography,omitempty"`
 	ContextLimit       any                              `json:"contextLimit"`
 	Modules            map[string]any                   `json:"modules"`
 	ThemeVars          map[string]any                   `json:"themeVars"`
@@ -783,8 +788,10 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 	sceneResolution := ResolveSceneResolution(strOf(userCfg["sceneResolution"]))
 	sceneQuality := ResolveSceneQuality(strOf(userCfg["sceneQuality"]))
 	themeSettings := map[string]ThemeBackdropOverride{}
+	typography := TypographyConfig{}
 	if !safe {
 		themeSettings = ParseThemeSettingsMap(userCfg["themeSettings"])
+		typography = ParseTypographyConfig(userCfg["typography"])
 	}
 
 	rawLimit, hasLimit := userCfg["contextLimit"]
@@ -873,6 +880,7 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 		SceneResolution:      sceneResolution,
 		SceneQuality:         sceneQuality,
 		ThemeSettings:        themeSettings,
+		Typography:           typography,
 		AutoRelaunch:         ResolveAutoRelaunch(rawAutoRelaunch, hasAutoRelaunch, strOf(userCfg["launchMode"]), modules),
 		ContextLimit:         contextLimit,
 		ManualContextLimit:   manual,
@@ -1057,6 +1065,7 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 		SceneResolution:    sceneResolution,
 		SceneQuality:       sceneQuality,
 		ThemeSettings:      themeSettings,
+		Typography:         typography,
 		CSSText:            baseCSS,
 		CustomCSS:          customCSS,
 		ThemeVars:          themeVars,
@@ -1067,7 +1076,7 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 			Enabled: enabled, Channel: channel, Theme: themeID, Preset: preset,
 			TelemetryLayout: telemetryLayout, TelemetryCacheMode: telemetryCacheMode, DynamicBackground: dynamicBackground,
 			SceneResolution: sceneResolution, SceneQuality: sceneQuality, ThemeSettings: themeSettings,
-			ContextLimit: contextLimit, Modules: modules, ThemeVars: themeVars,
+			Typography: typography, ContextLimit: contextLimit, Modules: modules, ThemeVars: themeVars,
 		},
 		CustomJS:       customJS,
 		SidePane:       c.opts.SidePane,
@@ -1099,7 +1108,8 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 		Preferences: c.hasBuilt && (prev.Theme != themeID || prev.TelemetryLayout != telemetryLayout ||
 			prev.TelemetryCacheMode != telemetryCacheMode || prev.DynamicBackground != dynamicBackground ||
 			prev.SceneResolution != sceneResolution || prev.SceneQuality != sceneQuality ||
-			!ThemeSettingsEqual(prev.ThemeSettings, themeSettings)),
+			!ThemeSettingsEqual(prev.ThemeSettings, themeSettings) ||
+			!TypographyConfigEqual(prev.Typography, typography)),
 	}
 	c.activeConfig = cfg
 	c.explicitPreset = explicitPreset

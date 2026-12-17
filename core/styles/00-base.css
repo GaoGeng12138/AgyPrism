@@ -1,5 +1,9 @@
 :root {
-  --ag-chat-font-size: 15px;
+  --ag-default-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --ag-default-font-mono: 'SF Mono', 'Fira Code', Menlo, Monaco, ui-monospace, SFMono-Regular, 'PingFang SC', Consolas, monospace;
+  --ag-chat-font-size: var(--ag-typo-chat-font-size, var(--ag-theme-chat-font-size, 15px));
+  --ag-code-font-size: var(--ag-typo-code-font-size, var(--ag-theme-code-font-size, 13px));
+  --ag-chat-line-height: var(--ag-typo-line-height, var(--ag-theme-line-height, 1.65));
   --ag-menu-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.10);
 }
 
@@ -11,10 +15,10 @@ html[data-ag-theme]:where(:not([data-ag-native-theme="active"])) body[data-agy-t
 html[data-ag-theme]:where(:not([data-ag-native-theme="active"])) body[data-agy-font],
 html[data-ag-theme]:where(:not([data-ag-native-theme="active"])) body[data-agy-font="google-sans"],
 html[data-ag-theme]:where(:not([data-ag-native-theme="active"])) body[data-agy-font="inter"] {
-  --vscode-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif !important;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif !important;
+  --vscode-font-family: var(--ag-typo-font-sans, var(--ag-theme-font-sans, var(--ag-default-font-sans))) !important;
+  --font-sans: var(--ag-typo-font-sans, var(--ag-theme-font-sans, var(--ag-default-font-sans))) !important;
   --default-font-family: var(--font-sans) !important;
-  --font-mono: 'SF Mono', 'Fira Code', Menlo, Monaco, ui-monospace, SFMono-Regular, 'PingFang SC', Consolas, monospace !important;
+  --font-mono: var(--ag-typo-font-mono, var(--ag-theme-font-mono, var(--ag-default-font-mono))) !important;
   --editor-font-family: var(--font-mono) !important;
   --default-mono-font-family: var(--font-mono) !important;
   --font-weight-light: 300 !important;
@@ -85,7 +89,7 @@ html[data-ag-theme]:not([data-ag-native-theme="active"]) {
   }
 
   & :is([data-markdown-root], .select-text, .prose, .markdown) :is(p, li, blockquote) {
-    line-height: 1.65;
+    line-height: var(--ag-chat-line-height, 1.65);
   }
 
   & code,
@@ -154,6 +158,26 @@ html[data-ag-theme]:not([data-ag-native-theme="active"]) {
 
 html[data-ag-custom-font-size="true"] :is([data-markdown-root], [data-testid="user-message-content"], [data-testid="user-message-content"] .select-text, .agy-user-bubble, .prose, .markdown, .chat-message) {
   font-size: var(--ag-chat-font-size) !important;
+}
+
+html[data-ag-custom-font-size="true"] :is(#antigravity\.agentSidePanelInputBox [data-lexical-editor="true"], [data-lexical-editor="true"]) {
+  font-size: var(--ag-chat-font-size) !important;
+}
+
+html[data-ag-custom-code-font-size="true"] :is([data-markdown-root], .prose, .markdown, .chat-message) :is(pre, code, .md-code-surface pre, .md-code-surface code) {
+  font-size: var(--ag-code-font-size) !important;
+}
+
+html[data-ag-custom-line-height="true"] :is([data-markdown-root], [data-testid="user-message-content"], .agy-user-bubble, .prose, .markdown, .chat-message) :is(p, li, blockquote) {
+  line-height: var(--ag-chat-line-height) !important;
+}
+
+html[data-ag-theme]:not([data-ag-native-theme="active"])[data-ag-ui-density="compact"] :is(aside, nav, [role="menu"], [role="menuitem"], [role="listbox"], [role="option"]) :not(.codicon, .google-symbols) {
+  font-size: 12px;
+}
+
+html[data-ag-theme]:not([data-ag-native-theme="active"])[data-ag-ui-density="comfortable"] :is(aside, nav, [role="menu"], [role="menuitem"], [role="listbox"], [role="option"]) :not(.codicon, .google-symbols) {
+  font-size: 14px;
 }
 
 /* Suppress per-element color transitions across the 2-frame theme switch window set by 20-theme-sync.js. */

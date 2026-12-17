@@ -240,6 +240,204 @@ func ThemeSettingsEqual(a, b map[string]ThemeBackdropOverride) bool {
 	return true
 }
 
+const (
+	TypographyPresetTheme     = "theme"
+	TypographyPresetModern    = "modern"
+	TypographyPresetEditorial = "editorial"
+	TypographyPresetCompact   = "compact"
+	TypographyPresetComfort   = "comfort"
+
+	UIDensityStandard    = "standard"
+	UIDensityCompact     = "compact"
+	UIDensityComfortable = "comfortable"
+)
+
+// TypographyConfig 存储全局字体与字号排版配置（config.json "typography"）。
+// 当 Preset 为 "theme" 且所有微调项均为空/0/standard 时，完全跟随当前视觉主题的默认排版。
+type TypographyConfig struct {
+	Preset       string  `json:"preset,omitempty"`
+	FontSans     string  `json:"fontSans,omitempty"`
+	FontMono     string  `json:"fontMono,omitempty"`
+	ChatFontSize int     `json:"chatFontSize,omitempty"`
+	CodeFontSize int     `json:"codeFontSize,omitempty"`
+	LineHeight   float64 `json:"lineHeight,omitempty"`
+	UIDensity    string  `json:"uiDensity,omitempty"`
+}
+
+// TypographyPatch 用于 Studio / MCP 增量更新 typography 配置。
+type TypographyPatch struct {
+	Reset        *bool    `json:"reset,omitempty"`
+	Preset       *string  `json:"preset,omitempty"`
+	FontSans     *string  `json:"fontSans,omitempty"`
+	FontMono     *string  `json:"fontMono,omitempty"`
+	ChatFontSize *int     `json:"chatFontSize,omitempty"`
+	CodeFontSize *int     `json:"codeFontSize,omitempty"`
+	LineHeight   *float64 `json:"lineHeight,omitempty"`
+	UIDensity    *string  `json:"uiDensity,omitempty"`
+}
+
+func (t TypographyConfig) IsEmpty() bool {
+	return (t.Preset == "" || t.Preset == TypographyPresetTheme) &&
+		t.FontSans == "" &&
+		t.FontMono == "" &&
+		t.ChatFontSize == 0 &&
+		t.CodeFontSize == 0 &&
+		t.LineHeight == 0 &&
+		(t.UIDensity == "" || t.UIDensity == UIDensityStandard)
+}
+
+func NormalizeTypographyPreset(raw string) (string, bool) {
+	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case "", TypographyPresetTheme:
+		return TypographyPresetTheme, true
+	case TypographyPresetModern:
+		return TypographyPresetModern, true
+	case TypographyPresetEditorial:
+		return TypographyPresetEditorial, true
+	case TypographyPresetCompact:
+		return TypographyPresetCompact, true
+	case TypographyPresetComfort:
+		return TypographyPresetComfort, true
+	default:
+		return "", false
+	}
+}
+
+func NormalizeUIDensity(raw string) (string, bool) {
+	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case "", UIDensityStandard:
+		return UIDensityStandard, true
+	case UIDensityCompact:
+		return UIDensityCompact, true
+	case UIDensityComfortable:
+		return UIDensityComfortable, true
+	default:
+		return "", false
+	}
+}
+
+// sanitizeFontFamilyValue 清洗自定义字体名，阻断 CSS 语法注入与外部资源引用。
+func sanitizeFontFamilyValue(raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return "", nil
+	}
+	if len(v) > 160 {
+		return "", fmt.Errorf("font family exceeds 160 characters")
+	}
+	lower := strings.ToLower(v)
+	if strings.ContainsAny(v, ";{}\r\n\\<>") || strings.Contains(lower, "url(") || strings.Contains(lower, "@import") || strings.Contains(lower, "expression(") {
+		return "", fmt.Errorf("invalid characters in font family %q", raw)
+	}
+	return v, nil
+}
+
+func ValidateTypographyConfig(t TypographyConfig) (TypographyConfig, error) {
+	out := TypographyConfig{}
+	preset, ok := NormalizeTypographyPreset(t.Preset)
+	if !ok {
+		return TypographyConfig{}, fmt.Errorf("invalid typography preset %q", t.Preset)
+	}
+	if preset != TypographyPresetTheme {
+		out.Preset = preset
+	}
+	sans, err := sanitizeFontFamilyValue(t.FontSans)
+	if err != nil {
+		return TypographyConfig{}, err
+	}
+	out.FontSans = sans
+	mono, err := sanitizeFontFamilyValue(t.FontMono)
+	if err != nil {
+		return TypographyConfig{}, err
+	}
+	out.FontMono = mono
+	if t.ChatFontSize != 0 {
+		if t.ChatFontSize < 12 || t.ChatFontSize > 22 {
+			return TypographyConfig{}, fmt.Errorf("chatFontSize out of range [12, 22]: %d", t.ChatFontSize)
+		}
+		out.ChatFontSize = t.ChatFontSize
+	}
+	if t.CodeFontSize != 0 {
+		if t.CodeFontSize < 11 || t.CodeFontSize > 20 {
+			return TypographyConfig{}, fmt.Errorf("codeFontSize out of range [11, 20]: %d", t.CodeFontSize)
+		}
+		out.CodeFontSize = t.CodeFontSize
+	}
+	if t.LineHeight != 0 {
+		rounded := math.Round(t.LineHeight*100) / 100
+		if rounded < 1.3 || rounded > 2.0 {
+			return TypographyConfig{}, fmt.Errorf("lineHeight out of range [1.3, 2.0]: %v", t.LineHeight)
+		}
+		out.LineHeight = rounded
+	}
+	density, ok := NormalizeUIDensity(t.UIDensity)
+	if !ok {
+		return TypographyConfig{}, fmt.Errorf("invalid uiDensity %q", t.UIDensity)
+	}
+	if density != UIDensityStandard {
+		out.UIDensity = density
+	}
+	return out, nil
+}
+
+func MergeTypographyConfig(base TypographyConfig, patch TypographyPatch) (TypographyConfig, error) {
+	if patch.Reset != nil && *patch.Reset {
+		return TypographyConfig{}, nil
+	}
+	merged := base
+	if patch.Preset != nil {
+		merged.Preset = *patch.Preset
+	}
+	if patch.FontSans != nil {
+		merged.FontSans = *patch.FontSans
+	}
+	if patch.FontMono != nil {
+		merged.FontMono = *patch.FontMono
+	}
+	if patch.ChatFontSize != nil {
+		merged.ChatFontSize = *patch.ChatFontSize
+	}
+	if patch.CodeFontSize != nil {
+		merged.CodeFontSize = *patch.CodeFontSize
+	}
+	if patch.LineHeight != nil {
+		merged.LineHeight = *patch.LineHeight
+	}
+	if patch.UIDensity != nil {
+		merged.UIDensity = *patch.UIDensity
+	}
+	return ValidateTypographyConfig(merged)
+}
+
+func ParseTypographyConfig(raw any) TypographyConfig {
+	if raw == nil {
+		return TypographyConfig{}
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return TypographyConfig{}
+	}
+	var cfg TypographyConfig
+	if json.Unmarshal(b, &cfg) != nil {
+		return TypographyConfig{}
+	}
+	valid, err := ValidateTypographyConfig(cfg)
+	if err != nil {
+		return TypographyConfig{}
+	}
+	return valid
+}
+
+func TypographyConfigEqual(a, b TypographyConfig) bool {
+	return a.Preset == b.Preset &&
+		a.FontSans == b.FontSans &&
+		a.FontMono == b.FontMono &&
+		a.ChatFontSize == b.ChatFontSize &&
+		a.CodeFontSize == b.CodeFontSize &&
+		a.LineHeight == b.LineHeight &&
+		a.UIDensity == b.UIDensity
+}
+
 func NormalizeLaunchMode(raw string) (string, bool) {
 	switch strings.TrimSpace(strings.ToLower(raw)) {
 	case LaunchModeAutoRelaunch:
@@ -294,6 +492,7 @@ type ActiveConfig struct {
 	SceneResolution      string
 	SceneQuality         string
 	ThemeSettings        map[string]ThemeBackdropOverride
+	Typography           TypographyConfig
 	AutoRelaunch         bool
 	ContextLimit         any
 	ManualContextLimit   float64

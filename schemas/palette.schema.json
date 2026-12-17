@@ -32,6 +32,32 @@
           "type": "string",
           "description": "Tabular numeric font stack for telemetry (--ag-theme-num-font / --ag-dk-num-font)."
         },
+        "bodyFont": {
+          "type": "string",
+          "description": "Optional theme-default body/UI font stack (--ag-theme-font-sans) applied when typography preset is 'theme'."
+        },
+        "monoFont": {
+          "type": "string",
+          "description": "Optional theme-default monospace font stack (--ag-theme-font-mono) applied when typography preset is 'theme'."
+        },
+        "chatFontSize": {
+          "type": "integer",
+          "minimum": 12,
+          "maximum": 22,
+          "description": "Optional theme-default chat body font size in px (--ag-theme-chat-font-size)."
+        },
+        "codeFontSize": {
+          "type": "integer",
+          "minimum": 11,
+          "maximum": 20,
+          "description": "Optional theme-default code font size in px (--ag-theme-code-font-size)."
+        },
+        "lineHeight": {
+          "type": "number",
+          "minimum": 1.3,
+          "maximum": 2.0,
+          "description": "Optional theme-default chat body line height (--ag-theme-line-height)."
+        },
         "weightLight": {
           "type": "integer",
           "minimum": 100,
