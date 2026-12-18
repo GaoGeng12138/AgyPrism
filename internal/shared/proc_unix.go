@@ -102,3 +102,71 @@ func HideWindow(cmd *exec.Cmd) {}
 func detachProcess(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }
+
+// WatchParentExit 监听父进程退出事件，当 PPID 变化或父进程消失时向 done 发送通知。
+func WatchParentExit(ppid int, done chan<- struct{}) func() {
+	if ppid <= 1 || done == nil {
+		return func() {}
+	}
+	stopCh := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for {
+			if os.Getppid() != ppid {
+				select {
+				case done <- struct{}{}:
+				default:
+				}
+				return
+			}
+			select {
+			case <-stopCh:
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	return func() {
+		close(stopCh)
+		<-finished
+	}
+}
+
+// IsOrphanProcess 判断指定 PID 是否已沦为孤儿进程（PPID == 1）。
+func IsOrphanProcess(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	if runtime.GOOS == "linux" {
+		raw, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+		if err != nil {
+			return false
+		}
+		s := string(raw)
+		rp := strings.LastIndexByte(s, ')')
+		if rp < 0 || rp+2 >= len(s) {
+			return false
+		}
+		fields := strings.Fields(s[rp+2:])
+		if len(fields) < 2 {
+			return false
+		}
+		ppid, err := strconv.Atoi(fields[1])
+		return err == nil && ppid == 1
+	}
+	psBin := "/bin/ps"
+	if _, err := os.Stat(psBin); err != nil {
+		if found, lErr := exec.LookPath("ps"); lErr == nil {
+			psBin = found
+		}
+	}
+	res := RunCmd(2*time.Second, psBin, "-p", strconv.Itoa(pid), "-o", "ppid=")
+	if res.Status != 0 {
+		return false
+	}
+	ppid, err := strconv.Atoi(strings.TrimSpace(res.Stdout))
+	return err == nil && ppid == 1
+}

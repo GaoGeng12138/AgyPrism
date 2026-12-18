@@ -110,3 +110,55 @@ func TestTerminateDaemonPidRefusesNonAgyPrismProcess(t *testing.T) {
 	case <-time.After(150 * time.Millisecond):
 	}
 }
+
+func TestWatchParentExitAndOrphanCheck(t *testing.T) {
+	if IsOrphanProcess(0) || IsOrphanProcess(-1) {
+		t.Fatal("invalid pid must not be reported as orphan")
+	}
+	if IsOrphanProcess(os.Getpid()) {
+		t.Fatal("current test process with live go test parent must not be reported as orphan")
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), "AGYPRISM_TEST_HELPER_SLEEP=1")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitDone := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(waitDone)
+	}()
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		<-waitDone
+	})
+
+	// 验证取消监听时不会误触发通知且能干净回收句柄与 goroutine。
+	cancelCh := make(chan struct{}, 1)
+	stop := WatchParentExit(cmd.Process.Pid, cancelCh)
+	stop()
+	select {
+	case <-cancelCh:
+		t.Fatal("WatchParentExit fired after stop()")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// 验证目标进程退出时立即收到通知（Windows 通过内核 WaitForMultipleObjects 唤醒）。
+	exitCh := make(chan struct{}, 1)
+	stop2 := WatchParentExit(cmd.Process.Pid, exitCh)
+	defer stop2()
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	<-waitDone
+	select {
+	case <-exitCh:
+	case <-time.After(3 * time.Second):
+		t.Fatal("WatchParentExit did not fire after watched process exited")
+	}
+}

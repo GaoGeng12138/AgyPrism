@@ -289,8 +289,8 @@ type Options struct {
 	SpawnRelaunch func(proc cdp.HostProc) error
 }
 
-func WaitForPidLock(channel string, stop <-chan os.Signal) func() {
-	release, ok := waitForPidLock(PidFile(channel), stop, []time.Duration{
+func WaitForPidLock(channel string, stop <-chan os.Signal, parentDead <-chan struct{}) func() {
+	release, ok := waitForPidLock(PidFile(channel), stop, parentDead, []time.Duration{
 		100 * time.Millisecond,
 		200 * time.Millisecond,
 		500 * time.Millisecond,
@@ -303,35 +303,53 @@ func WaitForPidLock(channel string, stop <-chan os.Signal) func() {
 	return release
 }
 
-func waitForPidLock(pidFile string, stop <-chan os.Signal, backoffs []time.Duration) (func(), bool) {
+func waitForPidLock(pidFile string, stop <-chan os.Signal, parentDead <-chan struct{}, backoffs []time.Duration) (func(), bool) {
 	if len(backoffs) == 0 {
 		backoffs = []time.Duration{100 * time.Millisecond}
 	}
 	announcedOwner := -1
 	announcedErr := ""
+	terminatedOrphans := map[int]bool{}
 	step := 0
 	for {
 		lock, owner, ok, err := shared.TryAcquireInstanceLock(pidFile)
 		if err == nil && ok {
 			return func() { lock.Release() }, true
 		}
+		quickRetry := false
 		if err != nil {
 			msg := err.Error()
 			if msg != announcedErr {
 				fmt.Fprintf(os.Stderr, "[Daemon] Transient error acquiring lock %s: %v; retrying.\n", pidFile, err)
 				announcedErr = msg
 			}
+		} else if owner > 0 && owner != os.Getpid() && !terminatedOrphans[owner] && shared.IsOrphanProcess(owner) {
+			// 旧版 sidecar 在宿主重启后可能残留为孤儿进程并持续霸占锁和旧 LS 端口；
+			// 确认其父进程已死亡后主动接管，避免新 sidecar 永久阻塞且前端遥测中断。
+			terminatedOrphans[owner] = true
+			fmt.Fprintf(os.Stderr, "[Daemon] Lock holder PID %d is an orphaned AgyPrism process; taking over.\n", owner)
+			if tErr := shared.TerminateDaemonPid(owner); tErr != nil {
+				fmt.Fprintf(os.Stderr, "[Daemon] Failed to terminate orphaned lock holder PID %d: %v\n", owner, tErr)
+			} else {
+				quickRetry = true
+				step = 0
+			}
 		} else if owner != announcedOwner {
 			fmt.Printf("[Daemon] Another AgyPrism daemon (PID %d) is running; waiting for it to exit.\n", owner)
 			announcedOwner = owner
 		}
 		wait := backoffs[step]
-		if step < len(backoffs)-1 {
+		if quickRetry {
+			wait = 100 * time.Millisecond
+		} else if step < len(backoffs)-1 {
 			step++
 		}
 		timer := time.NewTimer(wait)
 		select {
 		case <-stop:
+			timer.Stop()
+			return nil, false
+		case <-parentDead:
 			timer.Stop()
 			return nil, false
 		case <-timer.C:
@@ -453,8 +471,18 @@ func Run(opts Options) {
 	if !opts.Cli.RunOnce {
 		sigs := make(chan os.Signal, 1)
 		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+		var parentDead chan struct{}
+		parentPid := 0
+		if opts.Sidecar && ls != nil {
+			// Sidecar 依赖父进程 language_server 注入的 LS 地址与 CSRF 令牌；
+			// 父进程退出时必须同步退出，防止沦为孤儿进程霸占锁并导致新窗口遥测失联。
+			parentPid = os.Getppid()
+			parentDead = make(chan struct{}, 1)
+			stopParentWatch := shared.WatchParentExit(parentPid, parentDead)
+			defer stopParentWatch()
+		}
 		if opts.Sidecar {
-			release = WaitForPidLock(opts.Cli.Channel, sigs)
+			release = WaitForPidLock(opts.Cli.Channel, sigs, parentDead)
 		} else {
 			var lockErr error
 			release, lockErr = AcquirePidLock(opts.Cli.Channel)
@@ -465,10 +493,15 @@ func Run(opts Options) {
 			}
 		}
 		go func() {
-			<-sigs
-			if shouldTeardownOnExit(opts.Sidecar, pluginDir) {
-				mgr.TeardownAll(1500 * time.Millisecond)
-			} else {
+			select {
+			case <-sigs:
+				if shouldTeardownOnExit(opts.Sidecar, pluginDir) {
+					mgr.TeardownAll(1500 * time.Millisecond)
+				} else {
+					mgr.CloseAll()
+				}
+			case <-parentDead:
+				fmt.Fprintf(os.Stderr, "[Daemon] Parent process (PID %d) exited; shutting down sidecar.\n", parentPid)
 				mgr.CloseAll()
 			}
 			release()

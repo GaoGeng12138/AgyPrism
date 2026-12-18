@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/GaoGeng12138/AgyPrism/internal/shared"
 )
 
 func TestStartConfigWatcherRecursiveCoreDir(t *testing.T) {
@@ -53,5 +55,34 @@ func TestStartConfigWatcherRecursiveCoreDir(t *testing.T) {
 	case <-changed:
 	case <-time.After(2 * time.Second):
 		t.Fatal("recursive coreDir watcher did not fire on nested styles/base.css write")
+	}
+}
+
+func TestWaitForPidLockExitsWhenParentDies(t *testing.T) {
+	lockPath := filepath.Join(t.TempDir(), "agyprism-daemon-test.pid")
+	lock, _, acquired, err := shared.TryAcquireInstanceLock(lockPath)
+	if err != nil || !acquired {
+		t.Fatalf("TryAcquireInstanceLock = (%v, %v), want acquired", acquired, err)
+	}
+	defer lock.Release()
+
+	sigs := make(chan os.Signal, 1)
+	parentDead := make(chan struct{}, 1)
+	done := make(chan bool, 1)
+	go func() {
+		_, ok := waitForPidLock(lockPath, sigs, parentDead, []time.Duration{50 * time.Millisecond, 100 * time.Millisecond})
+		done <- ok
+	}()
+
+	time.Sleep(80 * time.Millisecond)
+	close(parentDead)
+
+	select {
+	case ok := <-done:
+		if ok {
+			t.Fatal("waitForPidLock returned ok=true after parentDead closed")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("waitForPidLock did not exit promptly when parentDead closed")
 	}
 }
