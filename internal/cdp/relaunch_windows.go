@@ -385,6 +385,23 @@ func LaunchAppWithCdp(appPath string, origArgs []string, workDir string) error {
 	return openWindowsAppWithCdp(appPath, origArgs, workDir)
 }
 
+// parseRunInBackgroundValue 解析 app_storage.json 中的 runInBackground 字段。
+// Antigravity 在 Windows 下既可能以 JSON 字符串（"true"/"false"）也可能以布尔值（true/false）存储该项。
+// 返回值为：(当前是否启用, 对应的禁用态 JSON 原始值)。
+func parseRunInBackgroundValue(raw json.RawMessage) (bool, json.RawMessage) {
+	var b bool
+	if err := json.Unmarshal(raw, &b); err == nil {
+		return b, json.RawMessage("false")
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		if strings.EqualFold(strings.TrimSpace(s), "true") {
+			return true, json.RawMessage(`"false"`)
+		}
+	}
+	return false, nil
+}
+
 // temporarilyDisableRunInBackground 在优雅发送 WM_CLOSE 前临时关闭 app_storage.json 中的 runInBackground，
 // 防止 Antigravity 将关闭信号处理为最小化到系统托盘而不退出；待旧进程退出后立即原样恢复。
 func temporarilyDisableRunInBackground(appPath string) func() {
@@ -396,7 +413,10 @@ func temporarilyDisableRunInBackground(appPath string) func() {
 	if strings.Contains(strings.ToLower(appPath), "insiders") {
 		folder = "Antigravity - Insiders"
 	}
-	storagePath := filepath.Join(appData, folder, "app_storage.json")
+	return temporarilyDisableRunInBackgroundAt(filepath.Join(appData, folder, "app_storage.json"))
+}
+
+func temporarilyDisableRunInBackgroundAt(storagePath string) func() {
 	raw, err := os.ReadFile(storagePath)
 	if err != nil || !bytes.Contains(raw, []byte(`"runInBackground"`)) {
 		return func() {}
@@ -409,11 +429,12 @@ func temporarilyDisableRunInBackground(appPath string) func() {
 	if !ok {
 		return func() {}
 	}
-	var enabled bool
-	if err := json.Unmarshal(valRaw, &enabled); err != nil || !enabled {
+	enabled, disabledVal := parseRunInBackgroundValue(valRaw)
+	if !enabled {
 		return func() {}
 	}
-	doc["runInBackground"] = json.RawMessage("false")
+	origVal := append(json.RawMessage(nil), valRaw...)
+	doc["runInBackground"] = disabledVal
 	updated, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return func() {}
@@ -435,7 +456,7 @@ func temporarilyDisableRunInBackground(appPath string) func() {
 		if err := json.Unmarshal(curRaw, &curDoc); err != nil {
 			return
 		}
-		curDoc["runInBackground"] = json.RawMessage("true")
+		curDoc["runInBackground"] = origVal
 		if out, err := json.MarshalIndent(curDoc, "", "  "); err == nil {
 			_ = os.WriteFile(storagePath, out, 0o600)
 		}

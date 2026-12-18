@@ -35,6 +35,10 @@ const (
 	relaunchGuardFileName        = "agyprism-relaunch-guard.json"
 )
 
+// ErrRelaunchAbortedBeforeExit 表示自动重启在旧宿主退出前已主动中止（原窗口未被关闭），
+// 此时不应触发“窗口已关但未重开”的 1 小时未确认退避锁死。
+var ErrRelaunchAbortedBeforeExit = errors.New("relaunch aborted before host exit")
+
 type HostProc struct {
 	Pid            int
 	Channel        string
@@ -711,10 +715,10 @@ func executeRelaunchHostWith(pid int, appPath string, ops relaunchHostOps) error
 		return errors.New("invalid relaunch target: pid and appPath are required")
 	}
 	if !ops.verifyPid(pid, appPath) {
-		return fmt.Errorf("aborted relaunch: PID %d is no longer an unflagged Antigravity host for %s", pid, appPath)
+		return fmt.Errorf("%w: PID %d is no longer an unflagged Antigravity host for %s", ErrRelaunchAbortedBeforeExit, pid, appPath)
 	}
 	if err := ops.terminate(pid); err != nil && ops.isAlive(pid) {
-		return fmt.Errorf("failed to signal Antigravity PID %d: %w", pid, err)
+		return fmt.Errorf("%w: failed to signal Antigravity PID %d: %v", ErrRelaunchAbortedBeforeExit, pid, err)
 	}
 	poll := ops.pollInterval
 	if poll <= 0 {
@@ -728,7 +732,7 @@ func executeRelaunchHostWith(pid int, appPath string, ops relaunchHostOps) error
 		ops.sleep(poll)
 	}
 	if ops.isAlive(pid) {
-		return fmt.Errorf("aborted relaunch: Antigravity PID %d did not exit cleanly within %s (refusing SIGKILL)", pid, ops.exitTimeout)
+		return fmt.Errorf("%w: Antigravity PID %d did not exit cleanly within %s (refusing SIGKILL)", ErrRelaunchAbortedBeforeExit, pid, ops.exitTimeout)
 	}
 	if ops.settleDelay > 0 {
 		ops.sleep(ops.settleDelay)

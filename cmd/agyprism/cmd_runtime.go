@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -105,6 +106,13 @@ func runRelaunchHost(args cliArgs) {
 	}
 	if err := cdp.ExecuteRelaunchHostWithArgs(pid, appPath, origArgs, workDir); err != nil {
 		msg := fmt.Sprintf("[RelaunchHost] %v", err)
+		if errors.Is(err, cdp.ErrRelaunchAbortedBeforeExit) {
+			// 旧进程未退出（未发生“关窗未重开”），解除 1 小时未确认退避；
+			// oldPid 仍在 handledPids 且 recentRelaunchesMs 仍受冷却保护，不会重复重试同一卡住进程。
+			if cErr := cdp.ConfirmRelaunchGuard(guardFile, pid, float64(time.Now().UnixMilli())); cErr != nil {
+				msg += fmt.Sprintf(" (warning: failed to clear unconfirmed guard: %v)", cErr)
+			}
+		}
 		appendRelaunchLog(logFile, msg)
 		if logFile == "" {
 			fmt.Fprintln(os.Stderr, msg)
