@@ -764,6 +764,9 @@
 
   function paintPill(pill, m, fallbackLabel) {
     const view = payloadView(m);
+    if (pill && pill.getAttribute('data-ag-pane') === 'main' && typeof window.__ag_set_ctx_health === 'function') {
+      try { window.__ag_set_ctx_health(view); } catch (e) {}
+    }
     if (view) {
       const layout = getTelemetryLayout();
       const rawSig = m && typeof m.sig === 'string' ? m.sig : '';
@@ -1900,8 +1903,44 @@
     if (el) el.remove();
   }
 
+  // 极轻量 WebAudio 主题联动微音效：零静态音频资源，播放结束后自动关闭 AudioContext
+  function playThemeAlertChime(kind) {
+    if (window.__ag_task_notify_sound === false) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (typeof AudioCtx !== 'function') return;
+    try {
+      const ctx = new AudioCtx();
+      const mode = (document.documentElement.getAttribute('data-ag-theme-mode') || 'light').toLowerCase();
+      const wave = mode === 'dark' ? 'triangle' : 'sine';
+      const now = ctx.currentTime;
+      const notes =
+        kind === 'approval'
+          ? (mode === 'dark' ? [784, 1046.5] : [587.3, 880])
+          : kind === 'error'
+          ? [330, 261.6]
+          : (mode === 'dark' ? [659.25, 783.99] : [523.25, 659.25]);
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = wave;
+        osc.frequency.setValueAtTime(freq, now + idx * 0.13);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.13);
+        gain.gain.exponentialRampToValueAtTime(0.045, now + idx * 0.13 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.13 + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.13);
+        osc.stop(now + idx * 0.13 + 0.24);
+      });
+      setTimeout(() => {
+        try { ctx.close(); } catch (e) {}
+      }, 650);
+    } catch (e) {}
+  }
+
   function dispatchTaskAlert(ev) {
     if (!ev || !ev.title) return;
+    playThemeAlertChime(ev.kind || 'done');
     let sentNative = false;
     try {
       if (typeof Notification === 'function' && Notification.permission === 'granted') {

@@ -220,6 +220,9 @@
         window.__ag_apply_typography(prefs.typography);
       }
     }
+    if (typeof window.__ag_apply_workbench_prefs === 'function') {
+      window.__ag_apply_workbench_prefs(prefs);
+    }
     if (Object.prototype.hasOwnProperty.call(prefs, 'themeSettings')) {
       themeSettingsMap =
         prefs.themeSettings && typeof prefs.themeSettings === 'object'

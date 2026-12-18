@@ -19,6 +19,7 @@
     } catch (e) {}
 
     let state = { sig: '', failedCount: 0, totalScanned: 0, items: [] };
+    let ctxHealth = { sig: '', warnings: [], overheadPct: 0, totalTokens: 0 };
     let showTimer = null;
     let hideTimer = null;
     let undoTimer = null;
@@ -44,8 +45,20 @@
       return typeof MODULES === 'object' && MODULES ? MODULES.skillHealth !== false : true;
     }
 
+    function hasCtxAlert() {
+      return Boolean(isEnabled() && ctxHealth && Array.isArray(ctxHealth.warnings) && ctxHealth.warnings.length > 0);
+    }
+
     function hasAlert() {
-      return Boolean(isEnabled() && state && state.failedCount > 0 && Array.isArray(state.items) && state.items.length > 0);
+      const hasSkill = Boolean(isEnabled() && state && state.failedCount > 0 && Array.isArray(state.items) && state.items.length > 0);
+      return hasSkill || hasCtxAlert();
+    }
+
+    function fmtTokCompact(n) {
+      const v = Number(n) || 0;
+      if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
+      if (v >= 1000) return (v / 1000).toFixed(1) + 'k';
+      return String(Math.round(v));
     }
 
     function scopeLabel(scope, source) {
@@ -221,9 +234,10 @@
       html += '<div class="ag-sh-head">';
       html += '<div class="ag-sh-title-wrap">';
       html += '<span class="ag-sh-dot" aria-hidden="true"></span>';
-      html += '<span class="ag-sh-title">Skill 解析异常</span>';
-      if (count > 0) {
-        html += '<span class="ag-sh-count">' + count + '</span>';
+      html += '<span class="ag-sh-title">环境与上下文体检</span>';
+      const totalIssues = count + (ctxHealth.warnings ? ctxHealth.warnings.length : 0);
+      if (totalIssues > 0) {
+        html += '<span class="ag-sh-count">' + totalIssues + '</span>';
       }
       html += '</div>';
       html += '<div class="ag-sh-head-acts">';
@@ -273,6 +287,16 @@
         if (count > items.length) {
           html += '<div class="ag-sh-foot">仅展示前 ' + items.length + ' 条，共 ' + count + ' 个解析失败项</div>';
         }
+      }
+      if (ctxHealth.warnings && ctxHealth.warnings.length > 0) {
+        html += '<div class="ag-sh-ctx-section">';
+        html += '<div class="ag-sh-ctx-hd"><span>上下文大户诊断</span><span>静态占比 ' + ctxHealth.overheadPct + '%</span></div>';
+        for (let i = 0; i < ctxHealth.warnings.length; i++) {
+          const w = ctxHealth.warnings[i];
+          html += '<div class="ag-sh-ctx-row"><span>' + escapeHtml(w.label) + '</span><span>' + fmtTokCompact(w.tokens) + ' tok (' + w.pct + '%)</span></div>';
+        }
+        html += '<div class="ag-sh-ctx-tip">建议按需关闭当前未使用的 MCP 服务或精简常驻 Rules，以降低每轮上下文与配额消耗。</div>';
+        html += '</div>';
       }
       html += '</div>';
       if (tt.__agLastHtml === html) return;
@@ -411,9 +435,11 @@
         return false;
       }
 
-      const count = state.failedCount;
-      const labelFull = count + ' Skills 异常';
-      const labelShort = count + ' Skills';
+      const skillCount = state.failedCount || 0;
+      const ctxCount = ctxHealth.warnings ? ctxHealth.warnings.length : 0;
+      const count = skillCount + ctxCount;
+      const labelFull = skillCount > 0 ? (ctxCount > 0 ? skillCount + ' 异常 · 上下文偏重' : skillCount + ' Skills 异常') : '上下文偏重';
+      const labelShort = skillCount > 0 ? skillCount + ' Skills' : '上下文偏重';
       let changed = false;
 
       if (!badge) {
@@ -503,6 +529,44 @@
     window.__ag_sync_skill_badge = syncSkillBadgeForPill;
     window.__ag_hide_skill_tooltip = hideTooltip;
 
+    window.__ag_set_ctx_health = function (view) {
+      const groups = view && Array.isArray(view.breakdown) ? view.breakdown : [];
+      const total = Number(view && view.breakdownTotal) || 0;
+      const warnings = [];
+      let overheadTokens = 0;
+      if (total >= 8000 && groups.length > 0) {
+        for (let i = 0; i < groups.length; i++) {
+          const g = groups[i];
+          if (!g || g.key === 'msg') continue;
+          const tok = Number(g.tokens) || 0;
+          if (tok <= 0) continue;
+          overheadTokens += tok;
+          const pct = Math.round((tok / total) * 100);
+          if ((g.key === 'mcp' || g.key === 'cfg' || g.key === 'tools') && (pct >= 22 || tok >= 28000)) {
+            const topItem = Array.isArray(g.items) && g.items.length > 0 && g.items[0].name ? ' · ' + g.items[0].name : '';
+            warnings.push({ label: (g.label || g.key) + topItem, tokens: tok, pct });
+          }
+        }
+      }
+      const overheadPct = total > 0 ? Math.round((overheadTokens / total) * 100) : 0;
+      if (overheadPct >= 42 && warnings.length === 0 && total >= 12000) {
+        warnings.push({ label: '系统与工具静态开销合计', tokens: overheadTokens, pct: overheadPct });
+      }
+      const nextSig = overheadPct + '|' + warnings.map((w) => w.label + ':' + w.pct).join(',');
+      if (ctxHealth.sig === nextSig) return;
+      ctxHealth = { sig: nextSig, warnings, overheadPct, totalTokens: total };
+      syncAllBadges();
+      const tt = tooltipEl();
+      if (tt && isTooltipOpen(tt)) {
+        if (!hasAlert() && !lastUndo) {
+          hideTooltip();
+        } else {
+          renderTooltip(tt);
+          if (ownerBadge && ownerBadge.isConnected) positionTooltip(ownerBadge, tt);
+        }
+      }
+    };
+
     window.__ag_set_skill_health = function (snap) {
       if (!snap || typeof snap !== 'object') return;
       const nextSig = String(snap.sig || '');
@@ -581,6 +645,7 @@
       window.__ag_has_skill_alert = null;
       window.__ag_sync_skill_badge = null;
       window.__ag_hide_skill_tooltip = null;
+      window.__ag_set_ctx_health = null;
       window.__ag_set_skill_health = null;
       window.__ag_on_skill_action_result = null;
       window.__ag_cleanup_skill_health = null;
