@@ -1452,6 +1452,100 @@
     dirRow.appendChild(dirCtrl);
     secSys.appendChild(dirRow);
 
+    // 配置快照导出与导入行
+    const snapRow = createEl('div', 'ag-st-row');
+    const snapInfo = createEl('div', 'ag-st-row-info');
+    snapInfo.appendChild(createEl('div', 'ag-st-row-label', '配置快照备份'));
+    snapInfo.appendChild(createEl('div', 'ag-st-inline-note', '一键导出或导入 config / custom.css / i18n 覆写'));
+    const snapCtrl = createEl('div', 'ag-st-row-ctrl');
+    const exportBtn = createEl('button', 'ag-st-btn', '导出快照');
+    exportBtn.id = 'ag-st-export-profile-btn';
+    exportBtn.type = 'button';
+    const importBtn = createEl('button', 'ag-st-btn', '导入快照');
+    importBtn.id = 'ag-st-import-profile-btn';
+    importBtn.type = 'button';
+    const importFile = createEl('input', '');
+    importFile.id = 'ag-st-import-profile-file';
+    importFile.type = 'file';
+    importFile.accept = '.json,application/json';
+    importFile.hidden = true;
+    snapCtrl.appendChild(exportBtn);
+    snapCtrl.appendChild(importBtn);
+    snapCtrl.appendChild(importFile);
+    snapRow.appendChild(snapInfo);
+    snapRow.appendChild(snapCtrl);
+    secSys.appendChild(snapRow);
+
+    // 工作台增强与自动切主题卡片
+    const secWb = createEl('section', 'ag-st-card-sec');
+    secWb.id = 'ag-st-workbench-sec';
+    secWb.appendChild(createEl('h3', 'ag-st-sec-title', '工作台增强与自动切主题'));
+
+    function makeToggleRow(id, label, note) {
+      const row = createEl('div', 'ag-st-row');
+      const info = createEl('div', 'ag-st-row-info');
+      info.appendChild(createEl('div', 'ag-st-row-label', label));
+      if (note) info.appendChild(createEl('div', 'ag-st-inline-note', note));
+      const sw = createEl('button', 'ag-st-sw');
+      sw.id = id;
+      sw.type = 'button';
+      sw.setAttribute('role', 'switch');
+      sw.setAttribute('aria-checked', 'false');
+      sw.appendChild(createEl('span', 'ag-st-sw-thumb'));
+      row.appendChild(info);
+      row.appendChild(sw);
+      return { row, sw };
+    }
+
+    const privacyRow = makeToggleRow('ag-st-privacy-sw', '隐私脱敏 / 截屏模式', '模糊侧栏会话标题与配额数字（快捷键 Alt+Shift+P）');
+    dom.privacySw = privacyRow.sw;
+    secWb.appendChild(privacyRow.row);
+
+    const soundRow = makeToggleRow('ag-st-notify-sound-sw', '任务提醒主题微音效', '窗口失焦时针对等待审批与长任务完成播放轻量合成音');
+    dom.notifySoundSw = soundRow.sw;
+    secWb.appendChild(soundRow.row);
+
+    const schedRow = makeToggleRow('ag-st-autotheme-sw', '按昼夜时段自动切主题', '白天与夜晚自动切换不同内置或外置主题包');
+    dom.autoThemeSw = schedRow.sw;
+    secWb.appendChild(schedRow.row);
+
+    const schedGrid = createEl('div', 'ag-st-at-grid');
+    schedGrid.id = 'ag-st-autotheme-grid';
+    schedGrid.innerHTML =
+      '<label class="ag-st-at-field"><span>白天主题</span><select id="ag-st-at-day-theme" class="ag-st-input"></select></label>' +
+      '<label class="ag-st-at-field"><span>白天起始(时)</span><input id="ag-st-at-day-hour" class="ag-st-input" type="number" min="0" max="23" value="7" /></label>' +
+      '<label class="ag-st-at-field"><span>夜晚主题</span><select id="ag-st-at-night-theme" class="ag-st-input"></select></label>' +
+      '<label class="ag-st-at-field"><span>夜晚起始(时)</span><input id="ag-st-at-night-hour" class="ag-st-input" type="number" min="0" max="23" value="19" /></label>';
+    secWb.appendChild(schedGrid);
+
+    const wsWrap = createEl('div', 'ag-st-at-ws');
+    wsWrap.innerHTML =
+      '<div class="ag-st-row-label">按工作区关键词绑定主题</div>' +
+      '<div class="ag-st-inline-note">每行一条，格式：关键词=主题ID（例如 my-app=主题ID）</div>' +
+      '<textarea id="ag-st-at-ws-rules" class="ag-st-textarea" rows="2" placeholder="例如：\nfrontend=theme-a\nbackend=theme-b"></textarea>' +
+      '<div class="ag-st-at-actions"><button type="button" id="ag-st-at-save-btn" class="ag-st-btn">保存自动切主题规则</button></div>';
+    secWb.appendChild(wsWrap);
+
+    // 快捷提示词模板卡片
+    const secPrompts = createEl('section', 'ag-st-card-sec');
+    secPrompts.id = 'ag-st-prompts-sec';
+    secPrompts.appendChild(createEl('h3', 'ag-st-sec-title', '快捷提示词模板（输入框 ;; 或 Alt+/ 呼出）'));
+    const promptListEl = createEl('div', 'ag-st-pp-list');
+    promptListEl.id = 'ag-st-prompts-list';
+    secPrompts.appendChild(promptListEl);
+
+    const promptForm = createEl('div', 'ag-st-pp-form');
+    promptForm.innerHTML =
+      '<div class="ag-st-pp-form-row">' +
+      '<input id="ag-st-pp-title" class="ag-st-input" type="text" maxlength="48" placeholder="模板标题（如：先给方案）" />' +
+      '<input id="ag-st-pp-trigger" class="ag-st-input" type="text" maxlength="24" placeholder="短码（可选，如 plan）" />' +
+      '</div>' +
+      '<textarea id="ag-st-pp-content" class="ag-st-textarea" rows="2" placeholder="提示词正文（支持 {{selection}} 占位符）"></textarea>' +
+      '<div class="ag-st-at-actions"><button type="button" id="ag-st-pp-add-btn" class="ag-st-btn">添加快捷提示词</button></div>';
+    secPrompts.appendChild(promptForm);
+
+    setGrid.appendChild(secWb);
+    setGrid.appendChild(secPrompts);
     setGrid.appendChild(secSys);
     settingsPanel.appendChild(setGrid);
 

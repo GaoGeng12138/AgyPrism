@@ -922,6 +922,7 @@
     }
     renderThemeBackdropSection();
     renderTypographySection();
+    renderWorkbenchExtrasSection();
     renderLauncherGuide();
     syncThemeNotice();
   }
@@ -1173,6 +1174,102 @@
       saveSettingsPatch({ typography: partial });
     }, 160);
     return Promise.resolve();
+  }
+
+  function renderWorkbenchExtrasSection() {
+    const s = st.settings;
+    const cfg = (s && s.config) || {};
+    const disabled = !st.settingsLoaded || cfg.enabled === false;
+
+    const privacySw = dom.privacySw || byId('ag-st-privacy-sw');
+    if (privacySw) {
+      const on = Boolean(cfg.privacyMode);
+      privacySw.disabled = disabled;
+      privacySw.classList.toggle('is-on', on);
+      privacySw.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    const soundSw = dom.notifySoundSw || byId('ag-st-notify-sound-sw');
+    if (soundSw) {
+      const on = cfg.taskNotifySound !== false;
+      soundSw.disabled = disabled;
+      soundSw.classList.toggle('is-on', on);
+      soundSw.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+
+    const at = (cfg.autoTheme && typeof cfg.autoTheme === 'object') ? cfg.autoTheme : {};
+    const atSw = dom.autoThemeSw || byId('ag-st-autotheme-sw');
+    if (atSw) {
+      const on = Boolean(at.scheduleEnabled);
+      atSw.disabled = disabled;
+      atSw.classList.toggle('is-on', on);
+      atSw.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+
+    const themes = Array.isArray(st.themes) ? st.themes : [];
+    const fillThemeSelect = (selId, curVal) => {
+      const sel = byId(selId);
+      if (!sel) return;
+      sel.disabled = disabled;
+      const sig = themes.map((t) => t.id + ':' + (t.name || t.id)).join('|');
+      if (sel.__agOptSig !== sig) {
+        sel.__agOptSig = sig;
+        let opts = '<option value="">不切换</option>';
+        for (let i = 0; i < themes.length; i++) {
+          const t = themes[i];
+          opts += '<option value="' + String(t.id).replace(/"/g, '&quot;') + '">' + String(t.name || t.id) + ' (' + t.id + ')</option>';
+        }
+        sel.innerHTML = opts;
+      }
+      if (document.activeElement !== sel) {
+        sel.value = curVal || '';
+      }
+    };
+    fillThemeSelect('ag-st-at-day-theme', at.dayTheme || '');
+    fillThemeSelect('ag-st-at-night-theme', at.nightTheme || '');
+
+    const dayHourEl = byId('ag-st-at-day-hour');
+    if (dayHourEl && document.activeElement !== dayHourEl) {
+      dayHourEl.disabled = disabled;
+      dayHourEl.value = String(typeof at.dayStartHour === 'number' ? at.dayStartHour : 7);
+    }
+    const nightHourEl = byId('ag-st-at-night-hour');
+    if (nightHourEl && document.activeElement !== nightHourEl) {
+      nightHourEl.disabled = disabled;
+      nightHourEl.value = String(typeof at.nightStartHour === 'number' ? at.nightStartHour : 19);
+    }
+    const wsRulesEl = byId('ag-st-at-ws-rules');
+    if (wsRulesEl && document.activeElement !== wsRulesEl) {
+      wsRulesEl.disabled = disabled;
+      const rules = Array.isArray(at.workspaceRules) ? at.workspaceRules : [];
+      wsRulesEl.value = rules.map((r) => (r.match || '') + '=' + (r.theme || '')).filter(Boolean).join('\n');
+    }
+
+    const ppListEl = byId('ag-st-prompts-list');
+    if (ppListEl) {
+      const prompts = Array.isArray(cfg.prompts) ? cfg.prompts : [];
+      if (prompts.length === 0) {
+        ppListEl.innerHTML = '<div class="ag-st-inline-note">暂无快捷提示词模板，可在下方添加。</div>';
+      } else {
+        ppListEl.innerHTML = '';
+        for (let i = 0; i < prompts.length; i++) {
+          const p = prompts[i];
+          const item = createEl('div', 'ag-st-pp-row');
+          const info = createEl('div', 'ag-st-pp-info');
+          const top = createEl('div', 'ag-st-pp-title-line');
+          top.appendChild(createEl('span', 'ag-st-row-label', p.title || '未命名'));
+          if (p.trigger) top.appendChild(createEl('span', 'ag-st-pp-code', ';;' + p.trigger));
+          info.appendChild(top);
+          info.appendChild(createEl('div', 'ag-st-inline-note', String(p.content || '').slice(0, 72)));
+          const delBtn = createEl('button', 'ag-st-btn', '删除');
+          delBtn.type = 'button';
+          delBtn.disabled = disabled;
+          delBtn.setAttribute('data-pp-del-idx', String(i));
+          item.appendChild(info);
+          item.appendChild(delBtn);
+          ppListEl.appendChild(item);
+        }
+      }
+    }
   }
 
   function themeItemSignature(t) {

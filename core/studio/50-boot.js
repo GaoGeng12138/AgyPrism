@@ -567,6 +567,161 @@
       });
     }
 
+    // 隐私脱敏、任务微音效、自动切主题与快捷提示词交互绑定
+    const privacySw = dom.privacySw || byId('ag-st-privacy-sw');
+    if (privacySw) {
+      privacySw.addEventListener('click', () => {
+        if (!st.settingsLoaded || privacySw.disabled) return;
+        saveSettingsPatch({ privacyMode: !privacySw.classList.contains('is-on') });
+      });
+    }
+    const soundSw = dom.notifySoundSw || byId('ag-st-notify-sound-sw');
+    if (soundSw) {
+      soundSw.addEventListener('click', () => {
+        if (!st.settingsLoaded || soundSw.disabled) return;
+        saveSettingsPatch({ taskNotifySound: !soundSw.classList.contains('is-on') });
+      });
+    }
+
+    function collectAutoThemePatch(overrideEnabled) {
+      const atSw = dom.autoThemeSw || byId('ag-st-autotheme-sw');
+      const scheduleEnabled =
+        typeof overrideEnabled === 'boolean' ? overrideEnabled : Boolean(atSw && atSw.classList.contains('is-on'));
+      const dayTheme = (byId('ag-st-at-day-theme') && byId('ag-st-at-day-theme').value) || '';
+      const nightTheme = (byId('ag-st-at-night-theme') && byId('ag-st-at-night-theme').value) || '';
+      const dayStartHour = Math.max(0, Math.min(23, parseInt((byId('ag-st-at-day-hour') && byId('ag-st-at-day-hour').value) || '7', 10) || 0));
+      const nightStartHour = Math.max(0, Math.min(23, parseInt((byId('ag-st-at-night-hour') && byId('ag-st-at-night-hour').value) || '19', 10) || 0));
+      const rawRules = String((byId('ag-st-at-ws-rules') && byId('ag-st-at-ws-rules').value) || '');
+      const workspaceRules = [];
+      rawRules.split(/\r?\n/).forEach((line) => {
+        const s = line.trim();
+        const eq = s.indexOf('=');
+        if (eq > 0 && eq < s.length - 1) {
+          const match = s.slice(0, eq).trim();
+          const theme = s.slice(eq + 1).trim();
+          if (match && theme) workspaceRules.push({ match, theme });
+        }
+      });
+      return { scheduleEnabled, dayTheme, nightTheme, dayStartHour, nightStartHour, workspaceRules };
+    }
+
+    const atSw = dom.autoThemeSw || byId('ag-st-autotheme-sw');
+    if (atSw) {
+      atSw.addEventListener('click', () => {
+        if (!st.settingsLoaded || atSw.disabled) return;
+        saveSettingsPatch({ autoTheme: collectAutoThemePatch(!atSw.classList.contains('is-on')) });
+      });
+    }
+    const atSaveBtn = byId('ag-st-at-save-btn');
+    if (atSaveBtn) {
+      atSaveBtn.addEventListener('click', () => {
+        if (!st.settingsLoaded) return;
+        saveSettingsPatch({ autoTheme: collectAutoThemePatch() }).then((ok) => {
+          if (ok !== false) showToast('已保存自动切主题规则', false);
+        });
+      });
+    }
+
+    const ppListEl = byId('ag-st-prompts-list');
+    if (ppListEl) {
+      ppListEl.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('[data-pp-del-idx]') : null;
+        if (!btn || !st.settingsLoaded) return;
+        const idx = Number(btn.getAttribute('data-pp-del-idx'));
+        const cur = Array.isArray(st.settings && st.settings.config && st.settings.config.prompts)
+          ? st.settings.config.prompts.slice()
+          : [];
+        if (idx >= 0 && idx < cur.length) {
+          cur.splice(idx, 1);
+          saveSettingsPatch({ prompts: cur }).then((ok) => {
+            if (ok !== false) showToast('已删除快捷提示词', false);
+          });
+        }
+      });
+    }
+    const ppAddBtn = byId('ag-st-pp-add-btn');
+    if (ppAddBtn) {
+      ppAddBtn.addEventListener('click', () => {
+        if (!st.settingsLoaded) return;
+        const titleEl = byId('ag-st-pp-title');
+        const trigEl = byId('ag-st-pp-trigger');
+        const contentEl = byId('ag-st-pp-content');
+        const title = String((titleEl && titleEl.value) || '').trim();
+        const trigger = String((trigEl && trigEl.value) || '').trim();
+        const content = String((contentEl && contentEl.value) || '').trim();
+        if (!title || !content) {
+          showToast('请填写模板标题与提示词正文', true);
+          return;
+        }
+        const cur = Array.isArray(st.settings && st.settings.config && st.settings.config.prompts)
+          ? st.settings.config.prompts.slice()
+          : [];
+        cur.push({ id: 'p-' + Date.now().toString(36), title, trigger, content });
+        saveSettingsPatch({ prompts: cur }).then((ok) => {
+          if (ok !== false) {
+            if (titleEl) titleEl.value = '';
+            if (trigEl) trigEl.value = '';
+            if (contentEl) contentEl.value = '';
+            showToast('已添加快捷提示词', false);
+          }
+        });
+      });
+    }
+
+    const exportBtn = byId('ag-st-export-profile-btn');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => {
+        callBackend('studio_export_profile', {})
+          .then((res) => {
+            const snap = res && res.snapshot ? res.snapshot : res;
+            const jsonText = JSON.stringify(snap, null, 2);
+            try {
+              const blob = new Blob([jsonText], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'agyprism-profile.json';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (e) {}
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(jsonText).catch(() => {});
+            }
+            showToast('已导出配置快照（agyprism-profile.json）', false);
+          })
+          .catch((err) => showToast((err && err.message) || '导出快照失败', true));
+      });
+    }
+    const importBtn = byId('ag-st-import-profile-btn');
+    const importFile = byId('ag-st-import-profile-file');
+    if (importBtn && importFile) {
+      importBtn.addEventListener('click', () => {
+        importFile.value = '';
+        importFile.click();
+      });
+      importFile.addEventListener('change', () => {
+        const file = importFile.files && importFile.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || ''));
+            callBackend('studio_import_profile', { snapshot: parsed })
+              .then((res) => {
+                if (res) applySettingsData(res, false, res.themeCss, res.previewCss);
+                showToast('配置快照导入成功并已热同步', false);
+              })
+              .catch((err) => showToast((err && err.message) || '导入快照失败', true));
+          } catch (e) {
+            showToast('快照文件不是有效的 JSON 格式', true);
+          }
+        };
+        reader.readAsText(file);
+      });
+    }
+
     const masterSw = dom.masterSw || byId('ag-st-master-sw');
     if (masterSw) {
       masterSw.addEventListener('click', () => {
