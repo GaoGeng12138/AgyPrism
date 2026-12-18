@@ -1272,18 +1272,35 @@
         bar.appendChild(head);
         bar.appendChild(track);
 
-        // 优先插入在「查看用量 / View Usage」之前（模型列表下方），避免落到升级卡片底部
-        let anchor = null;
-        const allItems = popup.querySelectorAll('[role="separator"], [role="menuitem"], button, a');
-        for (let i = 0; i < allItems.length; i++) {
-          const el = allItems[i];
-          if (el.getAttribute('role') === 'separator') {
-            anchor = el;
-            break;
+        // 始终放在所有模型（含无权限的 Paid plan 模型列表）最下方，仅位于「查看用量 / 升级卡片」之前
+        let anchor = popup.querySelector('[data-testid="model-selector-view-usage"], [data-testid="model-selector-plan-footer"]');
+        if (!anchor) {
+          const footerCandidates = popup.querySelectorAll('[role="menuitem"], button, a');
+          for (let i = 0; i < footerCandidates.length; i++) {
+            if (/^(查看用量|view usage)/i.test(readRawText(footerCandidates[i]))) {
+              anchor = footerCandidates[i];
+              break;
+            }
           }
-          if (/^(查看用量|view usage)/i.test(readRawText(el))) {
-            anchor = el;
-            break;
+        }
+        if (!anchor) {
+          // 仅当分隔线之后不再包含任何模型行（例如 Paid plan 模型）时才作为锚点，避免把滑块插在菜单中间
+          const seps = popup.querySelectorAll('[role="separator"]');
+          for (let i = seps.length - 1; i >= 0; i--) {
+            const sep = seps[i];
+            let hasModelAfter = false;
+            let sib = sep.nextElementSibling;
+            while (sib) {
+              if (RE_MODEL_NAME_TOKEN.test(readRawText(sib))) {
+                hasModelAfter = true;
+                break;
+              }
+              sib = sib.nextElementSibling;
+            }
+            if (!hasModelAfter) {
+              anchor = sep;
+              break;
+            }
           }
         }
         if (anchor && anchor.parentNode) {
