@@ -18,8 +18,10 @@
       '[data-radix-popper-content-wrapper] [role="menu"]',
       '[role="listbox"]'
     ].join(', ');
+    const ROW_ITEM_SELECTOR = '[role="menuitem"], [role="option"]';
     const ITEM_SELECTOR = '[role="menuitem"], [role="option"], [data-testid*="model"], button';
     const SUBMENU_ITEM_SELECTOR = '[role="menuitemradio"], [role="menuitem"], [role="option"], button';
+    const RE_MODEL_NAME_TOKEN = /(gemini|claude|gpt|o1|o3|o4|sonnet|opus|haiku|orchestrator|deepseek|qwen|neon|carbon|hydrogen)/i;
 
     const EFFORT_LEVELS = [
       { id: 'low', label: 'Low', zh: '低' },
@@ -842,23 +844,53 @@
         }
       }
       const trigger = document.querySelector('[data-testid="model-selector-trigger"]');
-      const triggerNorm = normalizeModelKey(readRawText(trigger));
-      if (triggerNorm) {
+      const triggerRaw = readRawText(trigger);
+      const triggerIsOrch = /\borchestrator\b/i.test(triggerRaw);
+      if (triggerIsOrch) {
         for (let i = 0; i < modelItems.length; i++) {
-          const itemNorm = normalizeModelKey(readRawText(modelItems[i]));
-          if (itemNorm && (itemNorm === triggerNorm || triggerNorm.includes(itemNorm) || itemNorm.includes(triggerNorm))) {
-            return modelItems[i];
+          const it = modelItems[i];
+          if (it.getAttribute('data-testid') === 'model-selector-orchestrator' || /\borchestrator\b/i.test(readRawText(it))) {
+            return it;
           }
         }
       }
+      const triggerNorm = normalizeModelKey(triggerRaw);
+      if (triggerNorm) {
+        // 优先精确匹配 data-model-base 或完整归一化名，避免子串匹配被排在前面的模型截胡
+        for (let i = 0; i < modelItems.length; i++) {
+          const baseAttr = normalizeModelKey(modelItems[i].getAttribute('data-model-base') || '');
+          if (baseAttr && baseAttr === triggerNorm) return modelItems[i];
+        }
+        for (let i = 0; i < modelItems.length; i++) {
+          if (normalizeModelKey(readRawText(modelItems[i])) === triggerNorm) return modelItems[i];
+        }
+        let bestRow = null;
+        let bestLen = 0;
+        for (let i = 0; i < modelItems.length; i++) {
+          const itemNorm = normalizeModelKey(readRawText(modelItems[i]));
+          if (!itemNorm) continue;
+          if ((triggerNorm.includes(itemNorm) || itemNorm.includes(triggerNorm)) && itemNorm.length > bestLen) {
+            bestLen = itemNorm.length;
+            bestRow = modelItems[i];
+          }
+        }
+        if (bestRow) return bestRow;
+      }
       return null;
+    }
+
+    // 仅匹配纯粹的推理强度选项（低/中/高/极高 / Low/Medium/High/Extra High），排除含模型名的 Orchestrator 子菜单项
+    function parseSubmenuEffortItem(el) {
+      const txt = readRawText(el);
+      if (!txt || RE_MODEL_NAME_TOKEN.test(txt)) return '';
+      return parseEffortFromText(txt);
     }
 
     function hasEffortOption(menuEl) {
       if (!menuEl || !isVisibleEl(menuEl)) return false;
       const items = menuEl.querySelectorAll(SUBMENU_ITEM_SELECTOR);
       for (let j = 0; j < items.length; j++) {
-        if (parseEffortFromText(readRawText(items[j]))) {
+        if (parseSubmenuEffortItem(items[j])) {
           return true;
         }
       }
@@ -866,17 +898,20 @@
     }
 
     function findSubmenuForEffort(mainPopup, activeRow) {
-      // 优先通过当前模型行的 aria-controls 精准定位归属子菜单，避免误切到其他 hover 过的模型
+      // 若当前模型行是标准 SubmenuTrigger（带 aria-haspopup），必须严格等待其自身展开并通过 aria-controls 定位，
+      // 严禁在它尚未展开时兜底命中其他模型（如鼠标路过 Orchestrator/Claude 残留的旧子菜单）导致错切模型。
       if (activeRow && activeRow.isConnected) {
+        const hasPopup = activeRow.hasAttribute('aria-haspopup');
+        const expanded = activeRow.getAttribute('aria-expanded') === 'true';
         const ctrlId = activeRow.getAttribute('aria-controls');
-        if (ctrlId) {
+        if (ctrlId && (!hasPopup || expanded)) {
           const owned = document.getElementById(ctrlId);
           if (owned && owned !== mainPopup && hasEffortOption(owned)) {
             return owned;
           }
         }
+        if (hasPopup) return null;
       }
-      // Base UI 嵌套子菜单可能挂载在 mainPopup 内部，不能因 mainPopup.contains(m) 而跳过
       const menus = document.querySelectorAll('[role="menu"], [data-testid="model-selector-panel"]');
       for (let i = 0; i < menus.length; i++) {
         const m = menus[i];
@@ -884,6 +919,19 @@
         return m;
       }
       return null;
+    }
+
+    function dispatchHoverLeave(row) {
+      if (!row || !row.isConnected) return;
+      const rect = row.getBoundingClientRect();
+      const mouseOpts = { bubbles: true, cancelable: true, clientX: Math.max(0, rect.left - 8), clientY: rect.top };
+      const ptrOpts = { ...mouseOpts, pointerType: 'mouse', isPrimary: true };
+      try {
+        row.dispatchEvent(new PointerEvent('pointerout', ptrOpts));
+        row.dispatchEvent(new PointerEvent('pointerleave', { ...ptrOpts, bubbles: false }));
+        row.dispatchEvent(new MouseEvent('mouseout', mouseOpts));
+        row.dispatchEvent(new MouseEvent('mouseleave', { ...mouseOpts, bubbles: false }));
+      } catch (e) {}
     }
 
     function dispatchHoverOpen(row) {
@@ -936,7 +984,7 @@
       const tryClickInSubmenu = (sub) => {
         const items = sub.querySelectorAll(SUBMENU_ITEM_SELECTOR);
         for (let i = 0; i < items.length; i++) {
-          if (parseEffortFromText(readRawText(items[i])) === targetLevelId) {
+          if (parseSubmenuEffortItem(items[i]) === targetLevelId) {
             dispatchSelectClick(items[i]);
             finish(true);
             return true;
@@ -945,10 +993,19 @@
         return false;
       };
 
-      // 仅当已展开的子菜单明确属于 activeRow 时直接点击，否则先 hover 打开当前模型子菜单
+      // 仅当已展开的子菜单明确属于 activeRow 时直接点击，否则先收起其他行残留子菜单再展开当前模型子菜单
       if (activeRow.getAttribute('aria-expanded') === 'true') {
         const existingSub = findSubmenuForEffort(mainPopup, activeRow);
         if (existingSub && tryClickInSubmenu(existingSub)) return;
+      }
+
+      if (mainPopup && mainPopup.querySelectorAll) {
+        const openedOthers = mainPopup.querySelectorAll('[aria-expanded="true"]');
+        for (let i = 0; i < openedOthers.length; i++) {
+          if (openedOthers[i] !== activeRow) {
+            dispatchHoverLeave(openedOthers[i]);
+          }
+        }
       }
 
       dispatchHoverOpen(activeRow);
@@ -967,12 +1024,13 @@
           if (!tryClickInSubmenu(sub)) finish(false);
           return;
         }
-        if (attempts === 6) {
+        if (attempts === 6 || attempts === 14) {
+          dispatchHoverOpen(activeRow);
           try {
             activeRow.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
           } catch (e) {}
         }
-        if (attempts >= 25) {
+        if (attempts >= 35) {
           clearInterval(timer);
           finish(false);
         }
@@ -1306,14 +1364,17 @@
         if (!isVisibleEl(popup)) continue;
         if (popups.some((other) => other !== popup && popup.contains(other) && isVisibleEl(other))) continue;
 
-        const items = popup.querySelectorAll(ITEM_SELECTOR);
-        if (!items.length) continue;
+        // 优先直接匹配真正的交互行 [role="menuitem"] / [role="option"]，避免因行内包含 [data-testid*="model"] 文本 span 而把外层行过滤掉
+        const rowItems = popup.querySelectorAll(ROW_ITEM_SELECTOR);
+        const rawCandidates = rowItems.length > 0 ? rowItems : popup.querySelectorAll(ITEM_SELECTOR);
+        const nestedCheckSelector = rowItems.length > 0 ? ROW_ITEM_SELECTOR : ITEM_SELECTOR;
+        if (!rawCandidates.length) continue;
 
         const modelItems = [];
-        for (let i = 0; i < items.length; i++) {
-          const item = items[i];
+        for (let i = 0; i < rawCandidates.length; i++) {
+          const item = rawCandidates[i];
           if (!item || !item.isConnected || item.closest('.' + EFFORT_BAR_CLASS)) continue;
-          if (item.querySelector(ITEM_SELECTOR)) continue;
+          if (item.querySelector(nestedCheckSelector)) continue;
           const rawText = readRawText(item);
           if (!rawText || rawText.length > 80) continue;
           if (/^(查看用量|view usage|upgrade|升级)/i.test(rawText)) continue;
