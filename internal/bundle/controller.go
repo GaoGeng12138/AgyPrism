@@ -38,6 +38,10 @@ type bootPayloadWire struct {
 	SceneQuality       string                           `json:"sceneQuality"`
 	ThemeSettings      map[string]ThemeBackdropOverride `json:"themeSettings,omitempty"`
 	Typography         TypographyConfig                 `json:"typography,omitempty"`
+	PrivacyMode        bool                             `json:"privacyMode,omitempty"`
+	TaskNotifySound    bool                             `json:"taskNotifySound"`
+	AutoTheme          AutoThemeConfig                  `json:"autoTheme,omitempty"`
+	Prompts            []PromptTemplate                 `json:"prompts,omitempty"`
 	CSSText            string                           `json:"cssText"`
 	CustomCSS          string                           `json:"customCss"`
 	ThemeVars          map[string]any                   `json:"themeVars"`
@@ -148,6 +152,9 @@ func NewController(opts Options) *Controller {
 		SceneResolution:      DefaultSceneResolution,
 		SceneQuality:         DefaultSceneQuality,
 		ThemeSettings:        map[string]ThemeBackdropOverride{},
+		TaskNotifySound:      true,
+		AutoTheme:            AutoThemeConfig{DayStartHour: 7, NightStartHour: 19},
+		Prompts:              DefaultPromptTemplates(),
 		AutoRelaunch:         DefaultAutoRelaunch,
 		ContextLimit:         "auto",
 		FallbackContextLimit: 256000,
@@ -602,6 +609,10 @@ type bootPayload struct {
 	SceneQuality       string                           `json:"sceneQuality"`
 	ThemeSettings      map[string]ThemeBackdropOverride `json:"themeSettings,omitempty"`
 	Typography         TypographyConfig                 `json:"typography,omitempty"`
+	PrivacyMode        bool                             `json:"privacyMode,omitempty"`
+	TaskNotifySound    bool                             `json:"taskNotifySound"`
+	AutoTheme          AutoThemeConfig                  `json:"autoTheme,omitempty"`
+	Prompts            []PromptTemplate                 `json:"prompts,omitempty"`
 	CSSText            string                           `json:"cssText"`
 	CustomCSS          string                           `json:"customCss"`
 	ThemeVars          map[string]any                   `json:"themeVars"`
@@ -626,6 +637,10 @@ type bootUserConfig struct {
 	SceneQuality       string                           `json:"sceneQuality"`
 	ThemeSettings      map[string]ThemeBackdropOverride `json:"themeSettings,omitempty"`
 	Typography         TypographyConfig                 `json:"typography,omitempty"`
+	PrivacyMode        bool                             `json:"privacyMode,omitempty"`
+	TaskNotifySound    bool                             `json:"taskNotifySound"`
+	AutoTheme          AutoThemeConfig                  `json:"autoTheme,omitempty"`
+	Prompts            []PromptTemplate                 `json:"prompts,omitempty"`
 	ContextLimit       any                              `json:"contextLimit"`
 	Modules            map[string]any                   `json:"modules"`
 	ThemeVars          map[string]any                   `json:"themeVars"`
@@ -789,9 +804,21 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 	sceneQuality := ResolveSceneQuality(strOf(userCfg["sceneQuality"]))
 	themeSettings := map[string]ThemeBackdropOverride{}
 	typography := TypographyConfig{}
+	privacyMode := false
+	taskNotifySound := true
+	autoTheme := AutoThemeConfig{DayStartHour: 7, NightStartHour: 19}
+	prompts := DefaultPromptTemplates()
 	if !safe {
 		themeSettings = ParseThemeSettingsMap(userCfg["themeSettings"])
 		typography = ParseTypographyConfig(userCfg["typography"])
+		if v, ok := userCfg["privacyMode"].(bool); ok {
+			privacyMode = v
+		}
+		if v, ok := userCfg["taskNotifySound"].(bool); ok {
+			taskNotifySound = v
+		}
+		autoTheme = ParseAutoThemeConfig(userCfg["autoTheme"])
+		prompts = ParsePromptTemplates(userCfg["prompts"])
 	}
 
 	rawLimit, hasLimit := userCfg["contextLimit"]
@@ -881,6 +908,10 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 		SceneQuality:         sceneQuality,
 		ThemeSettings:        themeSettings,
 		Typography:           typography,
+		PrivacyMode:          privacyMode,
+		TaskNotifySound:      taskNotifySound,
+		AutoTheme:            autoTheme,
+		Prompts:              prompts,
 		AutoRelaunch:         ResolveAutoRelaunch(rawAutoRelaunch, hasAutoRelaunch, strOf(userCfg["launchMode"]), modules),
 		ContextLimit:         contextLimit,
 		ManualContextLimit:   manual,
@@ -1066,6 +1097,10 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 		SceneQuality:       sceneQuality,
 		ThemeSettings:      themeSettings,
 		Typography:         typography,
+		PrivacyMode:        privacyMode,
+		TaskNotifySound:    taskNotifySound,
+		AutoTheme:          autoTheme,
+		Prompts:            prompts,
 		CSSText:            baseCSS,
 		CustomCSS:          customCSS,
 		ThemeVars:          themeVars,
@@ -1076,7 +1111,8 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 			Enabled: enabled, Channel: channel, Theme: themeID, Preset: preset,
 			TelemetryLayout: telemetryLayout, TelemetryCacheMode: telemetryCacheMode, DynamicBackground: dynamicBackground,
 			SceneResolution: sceneResolution, SceneQuality: sceneQuality, ThemeSettings: themeSettings,
-			Typography: typography, ContextLimit: contextLimit, Modules: modules, ThemeVars: themeVars,
+			Typography: typography, PrivacyMode: privacyMode, TaskNotifySound: taskNotifySound,
+			AutoTheme: autoTheme, Prompts: prompts, ContextLimit: contextLimit, Modules: modules, ThemeVars: themeVars,
 		},
 		CustomJS:       customJS,
 		SidePane:       c.opts.SidePane,
@@ -1109,7 +1145,11 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 			prev.TelemetryCacheMode != telemetryCacheMode || prev.DynamicBackground != dynamicBackground ||
 			prev.SceneResolution != sceneResolution || prev.SceneQuality != sceneQuality ||
 			!ThemeSettingsEqual(prev.ThemeSettings, themeSettings) ||
-			!TypographyConfigEqual(prev.Typography, typography)),
+			!TypographyConfigEqual(prev.Typography, typography) ||
+			prev.PrivacyMode != privacyMode ||
+			prev.TaskNotifySound != taskNotifySound ||
+			!AutoThemeConfigEqual(prev.AutoTheme, autoTheme) ||
+			!PromptTemplatesEqual(prev.Prompts, prompts)),
 	}
 	c.activeConfig = cfg
 	c.explicitPreset = explicitPreset

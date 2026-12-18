@@ -80,6 +80,10 @@ type SettingsPatch struct {
 	SceneQuality       *string                                  `json:"sceneQuality"`
 	ThemeSettings      map[string]*bundle.ThemeBackdropOverride `json:"themeSettings"`
 	Typography         *bundle.TypographyPatch                  `json:"typography"`
+	PrivacyMode        *bool                                    `json:"privacyMode"`
+	TaskNotifySound    *bool                                    `json:"taskNotifySound"`
+	AutoTheme          *bundle.AutoThemeConfig                  `json:"autoTheme"`
+	Prompts            *[]bundle.PromptTemplate                 `json:"prompts"`
 	AutoUpdate         *bool                                    `json:"autoUpdate"`
 	AutoRelaunch       *bool                                    `json:"autoRelaunch"`
 	Modules            map[string]bool                          `json:"modules"`
@@ -122,6 +126,10 @@ type SettingsValues struct {
 	SceneQuality       string                                  `json:"sceneQuality"`
 	ThemeSettings      map[string]bundle.ThemeBackdropOverride `json:"themeSettings"`
 	Typography         bundle.TypographyConfig                 `json:"typography"`
+	PrivacyMode        bool                                    `json:"privacyMode"`
+	TaskNotifySound    bool                                    `json:"taskNotifySound"`
+	AutoTheme          bundle.AutoThemeConfig                  `json:"autoTheme"`
+	Prompts            []bundle.PromptTemplate                 `json:"prompts"`
 	AutoUpdate         bool                                    `json:"autoUpdate"`
 	AutoRelaunch       bool                                    `json:"autoRelaunch"`
 	Modules            map[string]bool                         `json:"modules"`
@@ -698,6 +706,24 @@ func (a *API) buildSettingsViewWithPacks(get func(string) (any, bool), corrupt b
 		rawTypography = v
 	}
 	typography := bundle.ParseTypographyConfig(rawTypography)
+	privacyMode := false
+	if v, ok := get("privacyMode"); ok {
+		privacyMode = bundle.Truthy(v)
+	}
+	taskNotifySound := true
+	if v, ok := get("taskNotifySound"); ok {
+		taskNotifySound = bundle.Truthy(v)
+	}
+	var rawAutoTheme any
+	if v, ok := get("autoTheme"); ok {
+		rawAutoTheme = v
+	}
+	autoTheme := bundle.ParseAutoThemeConfig(rawAutoTheme)
+	var rawPrompts any
+	if v, ok := get("prompts"); ok {
+		rawPrompts = v
+	}
+	prompts := bundle.ParsePromptTemplates(rawPrompts)
 	enabled := !corrupt
 	if !corrupt {
 		if v, ok := get("enabled"); ok {
@@ -799,6 +825,10 @@ func (a *API) buildSettingsViewWithPacks(get func(string) (any, bool), corrupt b
 			SceneQuality:       sceneQuality,
 			ThemeSettings:      themeSettings,
 			Typography:         typography,
+			PrivacyMode:        privacyMode,
+			TaskNotifySound:    taskNotifySound,
+			AutoTheme:          autoTheme,
+			Prompts:            prompts,
 			AutoUpdate:         autoUpdate,
 			AutoRelaunch:       autoRelaunch,
 			Modules:            mods,
@@ -872,6 +902,20 @@ func (a *API) saveSettingsInternal(patch SettingsPatch, includePreview bool) (St
 		if _, err := bundle.MergeTypographyConfig(bundle.TypographyConfig{}, *patch.Typography); err != nil {
 			return StudioSnapshot{}, settingsValidationError{"无效的排版参数：" + err.Error()}
 		}
+	}
+	if patch.AutoTheme != nil {
+		validAT, err := bundle.ValidateAutoThemeConfig(*patch.AutoTheme)
+		if err != nil {
+			return StudioSnapshot{}, settingsValidationError{"无效的自动切主题参数：" + err.Error()}
+		}
+		patch.AutoTheme = &validAT
+	}
+	if patch.Prompts != nil {
+		validP, err := bundle.ValidatePromptTemplates(*patch.Prompts)
+		if err != nil {
+			return StudioSnapshot{}, settingsValidationError{"无效的快捷提示词：" + err.Error()}
+		}
+		patch.Prompts = &validP
 	}
 
 	if patch.Theme != nil {
@@ -953,6 +997,22 @@ func (a *API) saveSettingsInternal(patch SettingsPatch, includePreview bool) (St
 	}
 	if patch.AutoUpdate != nil {
 		doc.Set("autoUpdate", *patch.AutoUpdate)
+	}
+	if patch.PrivacyMode != nil {
+		doc.Set("privacyMode", *patch.PrivacyMode)
+	}
+	if patch.TaskNotifySound != nil {
+		doc.Set("taskNotifySound", *patch.TaskNotifySound)
+	}
+	if patch.AutoTheme != nil {
+		if patch.AutoTheme.IsEmpty() {
+			doc.Delete("autoTheme")
+		} else {
+			doc.Set("autoTheme", *patch.AutoTheme)
+		}
+	}
+	if patch.Prompts != nil {
+		doc.Set("prompts", *patch.Prompts)
 	}
 	if patch.Enabled != nil {
 		doc.Set("enabled", *patch.Enabled)

@@ -217,6 +217,14 @@ func fileSig(path string) string {
 	return fmt.Sprintf("%d:%d", fi.ModTime().UnixNano(), fi.Size())
 }
 
+// ReadCoreFile 读取内置或指定核心目录下的相对路径文本（供外置主题克隆等功能复用）。
+func (s Source) ReadCoreFile(rel string) (string, bool) {
+	if !s.exists(rel) {
+		return "", false
+	}
+	return s.read(rel), true
+}
+
 // ThemeCursor avoids reading and recompiling user scripts on an idle Studio poll.
 // Hash the exact configuration bytes read or saved with the snapshot. A later
 // stat could pair an earlier configuration with a newer file's timestamp.

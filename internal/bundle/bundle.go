@@ -13,7 +13,7 @@ import (
 	"github.com/GaoGeng12138/AgyPrism/internal/shared"
 )
 
-var ModuleKeys = []string{"theme", "i18n", "metrics", "skillHealth", "zoomShortcuts", "customCss", "customJs"}
+var ModuleKeys = []string{"theme", "i18n", "metrics", "skillHealth", "zoomShortcuts", "outline", "promptPalette", "customCss", "customJs"}
 
 // OptionalModuleKeys are valid runtime-only module toggles preserved by install without exposing them as default toggles.
 var OptionalModuleKeys = []string{"nativeThemeYield", "cdpAutoRelaunch"}
@@ -493,6 +493,10 @@ type ActiveConfig struct {
 	SceneQuality         string
 	ThemeSettings        map[string]ThemeBackdropOverride
 	Typography           TypographyConfig
+	PrivacyMode          bool
+	TaskNotifySound      bool
+	AutoTheme            AutoThemeConfig
+	Prompts              []PromptTemplate
 	AutoRelaunch         bool
 	ContextLimit         any
 	ManualContextLimit   float64

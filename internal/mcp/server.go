@@ -429,6 +429,10 @@ func (s *Server) handleToolsList() map[string]any {
 					"telemetryLayout":    map[string]any{"type": "string", "enum": []string{"compact", "detailed"}},
 					"telemetryCacheMode": map[string]any{"type": "string", "enum": []string{"session", "step"}},
 					"dynamicBackground":  map[string]any{"type": "boolean"},
+					"privacyMode":        map[string]any{"type": "boolean"},
+					"taskNotifySound":    map[string]any{"type": "boolean"},
+					"autoTheme":          map[string]any{"type": "object"},
+					"prompts":            map[string]any{"type": "array"},
 					"sceneResolution":    map[string]any{"type": "string", "enum": []string{"low", "medium", "high", "native"}},
 					"sceneQuality":       map[string]any{"type": "string", "enum": []string{"low", "medium", "high", "ultra"}},
 					"themeSettings": map[string]any{
@@ -558,6 +562,38 @@ func (s *Server) handleToolsList() map[string]any {
 			"description": "Scan and return installed system font families on demand.",
 			"inputSchema": emptySchema,
 			"_meta":       appOnlyMeta,
+		},
+		{
+			"name":        "studio_export_profile",
+			"description": "Export current user configuration snapshot (config.json, custom.css, i18n.override.json) as portable JSON.",
+			"inputSchema": emptySchema,
+			"_meta":       appOnlyMeta,
+		},
+		{
+			"name":        "studio_import_profile",
+			"description": "Validate and import a previously exported AgyPrism profile snapshot JSON.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"snapshot": map[string]any{"type": "object"},
+				},
+				"required": []string{"snapshot"},
+			},
+			"_meta": appOnlyMeta,
+		},
+		{
+			"name":        "studio_clone_theme",
+			"description": "Clone an existing built-in or user theme pack into user/themes/<newId>/ for hot-reloadable customization.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"sourceId":   map[string]any{"type": "string"},
+					"targetId":   map[string]any{"type": "string"},
+					"targetName": map[string]any{"type": "string"},
+				},
+				"required": []string{"sourceId"},
+			},
+			"_meta": appOnlyMeta,
 		},
 		{
 			"name":        "studio_open_issue",
@@ -772,6 +808,56 @@ func (s *Server) handleToolsCall(params json.RawMessage) (any, *rpcError, func()
 
 	case "studio_list_fonts":
 		return structuredToolResult(pane.ListSystemFonts(), false, ""), nil, nil
+
+	case "studio_export_profile":
+		prof, err := api.ExportProfile()
+		if err != nil {
+			return structuredToolResult(map[string]any{"ok": false, "error": err.Error()}, true, ""), nil, nil
+		}
+		return structuredToolResult(map[string]any{"ok": true, "snapshot": prof}, false, ""), nil, nil
+
+	case "studio_import_profile":
+		var args struct {
+			Snapshot pane.ProfileSnapshot `json:"snapshot"`
+		}
+		if len(p.Arguments) == 0 || json.Unmarshal(p.Arguments, &args) != nil {
+			return structuredToolResult(map[string]any{"ok": false, "error": "无效的快照格式"}, true, ""), nil, nil
+		}
+		snap, err := api.ImportProfile(args.Snapshot)
+		if err != nil {
+			return structuredToolResult(map[string]any{"ok": false, "error": err.Error()}, true, ""), nil, nil
+		}
+		res := studioSettingsResult{
+			Cursor:       snap.Cursor,
+			SettingsView: snap.Settings,
+			ThemeCSS:     snap.ThemeCSS,
+			PreviewCSS:   snap.PreviewCSS,
+		}
+		return structuredToolResult(res, false, ""), nil, nil
+
+	case "studio_clone_theme":
+		var args struct {
+			SourceID   string `json:"sourceId"`
+			TargetID   string `json:"targetId"`
+			TargetName string `json:"targetName"`
+		}
+		if len(p.Arguments) == 0 || json.Unmarshal(p.Arguments, &args) != nil {
+			return structuredToolResult(map[string]any{"ok": false, "error": "无效的克隆参数"}, true, ""), nil, nil
+		}
+		cloned, err := api.CloneTheme(args.SourceID, args.TargetID, args.TargetName)
+		if err != nil {
+			return structuredToolResult(map[string]any{"ok": false, "error": err.Error()}, true, ""), nil, nil
+		}
+		return structuredToolResult(map[string]any{
+			"ok":         true,
+			"id":         cloned.ID,
+			"name":       cloned.Name,
+			"dir":        cloned.Dir,
+			"cursor":     cloned.Cursor,
+			"settings":   cloned.Settings,
+			"themeCss":   cloned.ThemeCSS,
+			"previewCss": cloned.PreviewCSS,
+		}, false, ""), nil, nil
 
 	case "studio_open_issue":
 		var args struct {
