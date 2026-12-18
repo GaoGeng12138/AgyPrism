@@ -19,6 +19,7 @@
       '[role="listbox"]'
     ].join(', ');
     const ITEM_SELECTOR = '[role="menuitem"], [role="option"], [data-testid*="model"], button';
+    const SUBMENU_ITEM_SELECTOR = '[role="menuitemradio"], [role="menuitem"], [role="option"], button';
 
     const EFFORT_LEVELS = [
       { id: 'low', label: 'Low', zh: '低' },
@@ -853,17 +854,34 @@
       return null;
     }
 
-    function findSubmenuForEffort(mainPopup) {
+    function hasEffortOption(menuEl) {
+      if (!menuEl || !isVisibleEl(menuEl)) return false;
+      const items = menuEl.querySelectorAll(SUBMENU_ITEM_SELECTOR);
+      for (let j = 0; j < items.length; j++) {
+        if (parseEffortFromText(readRawText(items[j]))) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function findSubmenuForEffort(mainPopup, activeRow) {
+      // 优先通过当前模型行的 aria-controls 精准定位归属子菜单，避免误切到其他 hover 过的模型
+      if (activeRow && activeRow.isConnected) {
+        const ctrlId = activeRow.getAttribute('aria-controls');
+        if (ctrlId) {
+          const owned = document.getElementById(ctrlId);
+          if (owned && owned !== mainPopup && hasEffortOption(owned)) {
+            return owned;
+          }
+        }
+      }
+      // Base UI 嵌套子菜单可能挂载在 mainPopup 内部，不能因 mainPopup.contains(m) 而跳过
       const menus = document.querySelectorAll('[role="menu"], [data-testid="model-selector-panel"]');
       for (let i = 0; i < menus.length; i++) {
         const m = menus[i];
-        if (m === mainPopup || (mainPopup && mainPopup.contains(m)) || !isVisibleEl(m)) continue;
-        const items = m.querySelectorAll('[role="menuitem"], [role="option"], button');
-        for (let j = 0; j < items.length; j++) {
-          if (parseEffortFromText(readRawText(items[j]))) {
-            return m;
-          }
-        }
+        if (m === mainPopup || !hasEffortOption(m)) continue;
+        return m;
       }
       return null;
     }
@@ -872,55 +890,66 @@
       const rect = row.getBoundingClientRect();
       const cx = rect.left + Math.min(rect.width * 0.5, 40);
       const cy = rect.top + rect.height * 0.5;
-      const opts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
+      const mouseOpts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
+      const ptrOpts = { ...mouseOpts, pointerType: 'mouse', isPrimary: true };
       try {
-        row.dispatchEvent(new PointerEvent('pointerover', opts));
-        row.dispatchEvent(new PointerEvent('pointerenter', { ...opts, bubbles: false }));
-        row.dispatchEvent(new MouseEvent('mouseover', opts));
-        row.dispatchEvent(new MouseEvent('mouseenter', { ...opts, bubbles: false }));
-        row.dispatchEvent(new PointerEvent('pointermove', opts));
+        row.dispatchEvent(new PointerEvent('pointerover', ptrOpts));
+        row.dispatchEvent(new PointerEvent('pointerenter', { ...ptrOpts, bubbles: false }));
+        row.dispatchEvent(new MouseEvent('mouseover', mouseOpts));
+        row.dispatchEvent(new MouseEvent('mouseenter', { ...mouseOpts, bubbles: false }));
+        row.dispatchEvent(new MouseEvent('mousemove', mouseOpts));
+        row.dispatchEvent(new PointerEvent('pointermove', ptrOpts));
         row.focus({ preventScroll: true });
       } catch (e) {}
     }
 
     function dispatchSelectClick(el) {
       const rect = el.getBoundingClientRect();
-      const opts = { bubbles: true, cancelable: true, clientX: rect.left + 8, clientY: rect.top + 8 };
+      const mouseOpts = { bubbles: true, cancelable: true, clientX: rect.left + 8, clientY: rect.top + 8 };
+      const ptrOpts = { ...mouseOpts, pointerType: 'mouse', isPrimary: true };
       try {
-        el.dispatchEvent(new PointerEvent('pointerdown', opts));
-        el.dispatchEvent(new MouseEvent('mousedown', opts));
-        el.dispatchEvent(new PointerEvent('pointerup', opts));
-        el.dispatchEvent(new MouseEvent('mouseup', opts));
+        el.dispatchEvent(new PointerEvent('pointerdown', ptrOpts));
+        el.dispatchEvent(new MouseEvent('mousedown', mouseOpts));
+        el.dispatchEvent(new PointerEvent('pointerup', ptrOpts));
+        el.dispatchEvent(new MouseEvent('mouseup', mouseOpts));
         el.click();
       } catch (e) {
         try { el.click(); } catch (err) {}
       }
     }
 
-    function switchEffortViaSubmenu(mainPopup, activeRow, targetLevelId, barEl) {
+    function switchEffortViaSubmenu(mainPopup, activeRow, targetLevelId, barEl, onFallback) {
       if (switching || !activeRow || !activeRow.isConnected) return;
       switching = true;
       barEl.setAttribute('data-switching', '1');
 
-      const finish = () => {
+      const finish = (ok) => {
         switching = false;
         if (barEl && barEl.isConnected) barEl.removeAttribute('data-switching');
+        if (ok) {
+          if (barEl) barEl.__agPreviewNodes = null;
+        } else if (typeof onFallback === 'function') {
+          onFallback();
+        }
       };
 
       const tryClickInSubmenu = (sub) => {
-        const items = sub.querySelectorAll('[role="menuitem"], [role="option"], button');
+        const items = sub.querySelectorAll(SUBMENU_ITEM_SELECTOR);
         for (let i = 0; i < items.length; i++) {
           if (parseEffortFromText(readRawText(items[i])) === targetLevelId) {
             dispatchSelectClick(items[i]);
-            finish();
+            finish(true);
             return true;
           }
         }
         return false;
       };
 
-      const existingSub = findSubmenuForEffort(mainPopup);
-      if (existingSub && tryClickInSubmenu(existingSub)) return;
+      // 仅当已展开的子菜单明确属于 activeRow 时直接点击，否则先 hover 打开当前模型子菜单
+      if (activeRow.getAttribute('aria-expanded') === 'true') {
+        const existingSub = findSubmenuForEffort(mainPopup, activeRow);
+        if (existingSub && tryClickInSubmenu(existingSub)) return;
+      }
 
       dispatchHoverOpen(activeRow);
 
@@ -929,29 +958,81 @@
         attempts++;
         if (!mainPopup.isConnected || !activeRow.isConnected) {
           clearInterval(timer);
-          finish();
+          finish(false);
           return;
         }
-        const sub = findSubmenuForEffort(mainPopup);
+        const sub = findSubmenuForEffort(mainPopup, activeRow);
         if (sub) {
           clearInterval(timer);
-          if (!tryClickInSubmenu(sub)) finish();
+          if (!tryClickInSubmenu(sub)) finish(false);
           return;
         }
-        if (attempts === 4) {
+        if (attempts === 6) {
           try {
-            activeRow.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true }));
+            activeRow.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
           } catch (e) {}
         }
-        if (attempts >= 22) {
+        if (attempts >= 25) {
           clearInterval(timer);
-          finish();
+          finish(false);
         }
       }, 20);
     }
 
     // 滑轨位置百分比（4 个离散刻度对应轨道宽度内侧滑钮中心）
     const STOP_PERCENTS = [7, 35.5, 64.5, 93];
+    const RE_EFFORT_LABEL_WORD = /\b(?:Extra\s+High|High|Medium|Low)\b/i;
+
+    // 拖动期间实时同步底部模型按钮与当前模型行的推理等级文案，松手提交或取消时无损还原
+    function collectEffortPreviewNodes(bar, activeRow) {
+      if (Array.isArray(bar.__agPreviewNodes) && bar.__agPreviewNodes.length > 0) {
+        return bar.__agPreviewNodes;
+      }
+      const list = [];
+      const roots = [document.querySelector('[data-testid="model-selector-trigger"]'), activeRow];
+      for (let r = 0; r < roots.length; r++) {
+        const root = roots[r];
+        if (!root || !root.isConnected || typeof document.createTreeWalker !== 'function') continue;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          const val = String(node.nodeValue || '');
+          if (RE_EFFORT_LABEL_WORD.test(val)) {
+            list.push({ node, orig: val });
+          }
+          node = walker.nextNode();
+        }
+      }
+      bar.__agPreviewNodes = list;
+      return list;
+    }
+
+    function applyEffortPreview(bar, activeRow, idx) {
+      if (idx < 0 || idx >= EFFORT_LEVELS.length) return;
+      const label = EFFORT_LEVELS[idx].label;
+      const nodes = collectEffortPreviewNodes(bar, activeRow);
+      for (let i = 0; i < nodes.length; i++) {
+        const item = nodes[i];
+        if (!item.node || !item.node.isConnected) continue;
+        const nextVal = item.orig.replace(RE_EFFORT_LABEL_WORD, label);
+        if (item.node.nodeValue !== nextVal) {
+          item.node.nodeValue = nextVal;
+        }
+      }
+    }
+
+    function restoreEffortPreview(bar) {
+      const nodes = bar && bar.__agPreviewNodes;
+      if (Array.isArray(nodes)) {
+        for (let i = 0; i < nodes.length; i++) {
+          const item = nodes[i];
+          if (item.node && item.node.isConnected && item.node.nodeValue !== item.orig) {
+            item.node.nodeValue = item.orig;
+          }
+        }
+      }
+      if (bar) bar.__agPreviewNodes = null;
+    }
 
     function updateSliderVisual(bar, idx, orchSubLabel) {
       const fill = bar.querySelector('.ag-me-fill');
@@ -1086,9 +1167,13 @@
             return;
           }
           dragging = true;
+          bar.__agDragging = true;
           try { track.setPointerCapture(ev.pointerId); } catch (e) {}
           previewIdx = indexFromClientX(ev.clientX);
-          if (previewIdx >= 0) updateSliderVisual(bar, previewIdx, null);
+          if (previewIdx >= 0) {
+            updateSliderVisual(bar, previewIdx, null);
+            applyEffortPreview(bar, bar.__agActiveRow || activeRow, previewIdx);
+          }
         });
 
         track.addEventListener('pointermove', (ev) => {
@@ -1097,23 +1182,34 @@
           if (idx >= 0 && idx !== previewIdx) {
             previewIdx = idx;
             updateSliderVisual(bar, previewIdx, null);
+            applyEffortPreview(bar, bar.__agActiveRow || activeRow, previewIdx);
           }
         });
 
-        const endDrag = (ev) => {
+        const finishDrag = (ev, cancelled) => {
           if (!dragging) return;
           dragging = false;
+          bar.__agDragging = false;
           try { track.releasePointerCapture(ev.pointerId); } catch (e) {}
           const finalIdx = previewIdx >= 0 ? previewIdx : indexFromClientX(ev.clientX);
           previewIdx = -1;
-          if (finalIdx >= 0 && finalIdx < EFFORT_LEVELS.length) {
-            const targetRow = bar.__agActiveRow || activeRow;
-            switchEffortViaSubmenu(popup, targetRow, EFFORT_LEVELS[finalIdx].id, bar);
+          const curIdx = typeof bar.__agCurrentIdx === 'number' ? bar.__agCurrentIdx : -1;
+          if (cancelled || finalIdx < 0 || finalIdx >= EFFORT_LEVELS.length || finalIdx === curIdx) {
+            restoreEffortPreview(bar);
+            updateSliderVisual(bar, curIdx, null);
+            return;
           }
+          const targetRow = bar.__agActiveRow || activeRow;
+          switchEffortViaSubmenu(popup, targetRow, EFFORT_LEVELS[finalIdx].id, bar, () => {
+            restoreEffortPreview(bar);
+            if (bar.isConnected && !bar.__agDragging) {
+              updateSliderVisual(bar, curIdx, null);
+            }
+          });
         };
 
-        track.addEventListener('pointerup', endDrag);
-        track.addEventListener('pointercancel', endDrag);
+        track.addEventListener('pointerup', (ev) => finishDrag(ev, false));
+        track.addEventListener('pointercancel', (ev) => finishDrag(ev, true));
 
         bar.appendChild(head);
         bar.appendChild(track);
@@ -1140,7 +1236,10 @@
       }
 
       bar.__agActiveRow = activeRow;
-      updateSliderVisual(bar, currentIdx, isOrchestrator ? orchSubLabel : null);
+      bar.__agCurrentIdx = currentIdx;
+      if (!bar.__agDragging && !switching) {
+        updateSliderVisual(bar, currentIdx, isOrchestrator ? orchSubLabel : null);
+      }
     }
 
     function hideModelPanelExtras(popup, modelItems) {
