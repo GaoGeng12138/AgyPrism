@@ -44,7 +44,12 @@
     bootThemeTimer: 0,
     flashTimer: 0,
     focusTimer: 0,
-    lastChartKey: ''
+    lastChartKey: '',
+    activeTab: 'session',
+    ledgerDays: 7,
+    ledgerLoading: false,
+    ledgerData: null,
+    ledgerError: ''
   };
 
   const urlParams = (() => {
@@ -406,11 +411,44 @@
     dock.setAttribute('role', 'main');
     dock.setAttribute('aria-label', '用量统计');
     dock.innerHTML =
+      '<div class="ag-dk-tabs" id="ag-dock-tabs">' +
+      '<div class="ag-dk-tab-seg">' +
+      '<button type="button" class="ag-dk-tab is-active" data-dock-tab="session">当前会话</button>' +
+      '<button type="button" class="ag-dk-tab" data-dock-tab="ledger">用量账本</button>' +
+      '</div>' +
+      '</div>' +
       '<div class="ag-dk-header" id="ag-dock-header" hidden>' +
       '<div class="ag-dk-alert ag-tt-wait-note" id="ag-dock-alert"></div>' +
       '</div>' +
-      '<div class="ag-dk-body" id="ag-dock-body"></div>';
+      '<div class="ag-dk-body" id="ag-dock-body"></div>' +
+      '<div class="ag-dk-ledger" id="ag-dock-ledger" hidden></div>';
     document.body.appendChild(dock);
+
+    const tabsEl = byId('ag-dock-tabs');
+    if (tabsEl) {
+      tabsEl.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('[data-dock-tab]') : null;
+        if (!btn) return;
+        const tab = btn.getAttribute('data-dock-tab');
+        if (tab && tab !== st.activeTab) switchDockTab(tab);
+      });
+    }
+    const ledgerEl = byId('ag-dock-ledger');
+    if (ledgerEl) {
+      ledgerEl.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('[data-ledger-days]') : null;
+        if (btn) {
+          const days = Number(btn.getAttribute('data-ledger-days')) || 7;
+          if (days !== st.ledgerDays) {
+            st.ledgerDays = days;
+            loadLedgerView(true);
+          }
+          return;
+        }
+        const ref = e.target && e.target.closest ? e.target.closest('[data-ledger-refresh]') : null;
+        if (ref) loadLedgerView(true);
+      });
+    }
 
     const hc = document.createElement('div');
     hc.id = 'ag-telemetry-hover';
@@ -433,6 +471,156 @@
         hideHover(true);
       }
     }, { passive: true });
+  }
+
+  function fmtLedgerTok(n) {
+    const v = Number(n) || 0;
+    if (v >= 1000000000) return (v / 1000000000).toFixed(2) + 'B';
+    if (v >= 1000000) return (v / 1000000).toFixed(2) + 'M';
+    if (v >= 1000) return (v / 1000).toFixed(1) + 'k';
+    return String(Math.round(v));
+  }
+
+  function escLedger(raw) {
+    return String(raw || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function switchDockTab(tab) {
+    st.activeTab = tab === 'ledger' ? 'ledger' : 'session';
+    const tabsEl = byId('ag-dock-tabs');
+    if (tabsEl) {
+      tabsEl.querySelectorAll('[data-dock-tab]').forEach((b) => {
+        b.classList.toggle('is-active', b.getAttribute('data-dock-tab') === st.activeTab);
+      });
+    }
+    const header = byId('ag-dock-header');
+    const body = byId('ag-dock-body');
+    const ledger = byId('ag-dock-ledger');
+    if (st.activeTab === 'ledger') {
+      hideHover(true);
+      if (header) header.hidden = true;
+      if (body) body.hidden = true;
+      if (ledger) ledger.hidden = false;
+      loadLedgerView(false);
+    } else {
+      if (ledger) ledger.hidden = true;
+      if (body) body.hidden = false;
+      if (header && st.snap && st.snap.noteHtml) header.hidden = false;
+    }
+  }
+
+  function loadLedgerView(force) {
+    if (st.ledgerLoading) return;
+    if (!force && st.ledgerData && st.ledgerData.days === st.ledgerDays) {
+      renderLedgerView();
+      return;
+    }
+    st.ledgerLoading = true;
+    st.ledgerError = '';
+    renderLedgerView();
+    apiFetch('/api/metrics/ledger?days=' + encodeURIComponent(String(st.ledgerDays)), 10000)
+      .then((data) => {
+        st.ledgerData = data || null;
+        st.ledgerError = '';
+      })
+      .catch((err) => {
+        st.ledgerError = (err && err.message) || '读取用量账本失败';
+      })
+      .finally(() => {
+        st.ledgerLoading = false;
+        renderLedgerView();
+      });
+  }
+
+  function renderLedgerView() {
+    const el = byId('ag-dock-ledger');
+    if (!el) return;
+    const days = st.ledgerDays;
+    let html =
+      '<div class="ag-lg-bar">' +
+      '<div class="ag-lg-ranges">' +
+      '<button type="button" class="ag-lg-pill' + (days === 7 ? ' is-active' : '') + '" data-ledger-days="7">近 7 天</button>' +
+      '<button type="button" class="ag-lg-pill' + (days === 30 ? ' is-active' : '') + '" data-ledger-days="30">近 30 天</button>' +
+      '</div>' +
+      '<button type="button" class="ag-lg-pill" data-ledger-refresh="1">' + (st.ledgerLoading ? '刷新中…' : '↻ 刷新') + '</button>' +
+      '</div>';
+
+    if (st.ledgerLoading && !st.ledgerData) {
+      el.innerHTML = html + '<div class="ag-lg-empty">正在读取本地跨会话账本…</div>';
+      return;
+    }
+    if (st.ledgerError) {
+      el.innerHTML = html + '<div class="ag-lg-empty">' + escLedger(st.ledgerError) + '</div>';
+      return;
+    }
+    const d = st.ledgerData || {};
+    const s = d.summary || {};
+    const daily = Array.isArray(d.daily) ? d.daily : [];
+    const models = Array.isArray(d.models) ? d.models : [];
+    const tools = Array.isArray(d.tools) ? d.tools : [];
+
+    html +=
+      '<div class="ag-lg-kpis">' +
+      '<div class="ag-lg-kpi"><span class="ag-lg-k">总调用</span><span class="ag-lg-v">' + (Number(s.calls) || 0) + '</span></div>' +
+      '<div class="ag-lg-kpi"><span class="ag-lg-k">总 Token</span><span class="ag-lg-v">' + fmtLedgerTok(s.totalTok) + '</span></div>' +
+      '<div class="ag-lg-kpi"><span class="ag-lg-k">缓存命中</span><span class="ag-lg-v">' + Math.round(Number(s.cacheHitPct) || 0) + '%</span></div>' +
+      '<div class="ag-lg-kpi"><span class="ag-lg-k">缓存节省</span><span class="ag-lg-v">' + fmtLedgerTok(s.savedTok) + '</span></div>' +
+      '</div>';
+
+    if (daily.length > 0) {
+      const maxTok = daily.reduce((m, p) => Math.max(m, Number(p.totalTok) || 0), 1);
+      html += '<div class="ag-lg-card"><div class="ag-lg-sec-hd"><span>每日消耗趋势</span><span>' + (s.activeDays || 0) + ' 活跃天</span></div><div class="ag-lg-bars">';
+      for (let i = 0; i < daily.length; i++) {
+        const pt = daily[i];
+        const pct = Math.max(4, Math.round(((Number(pt.totalTok) || 0) / maxTok) * 100));
+        const label = String(pt.date || '').slice(5);
+        html +=
+          '<div class="ag-lg-bar-col" title="' + escLedger(pt.date + ' · ' + (pt.calls || 0) + ' 次 · ' + fmtLedgerTok(pt.totalTok)) + '">' +
+          '<div class="ag-lg-bar-fill" style="height:' + pct + '%"></div>' +
+          '</div>';
+      }
+      html += '</div></div>';
+    }
+
+    if (models.length > 0) {
+      const maxM = models.reduce((m, r) => Math.max(m, Number(r.totalTok) || 0), 1);
+      html += '<div class="ag-lg-card"><div class="ag-lg-sec-hd"><span>模型用量排行</span><span>Top ' + Math.min(6, models.length) + '</span></div><div class="ag-lg-list">';
+      for (let i = 0; i < Math.min(6, models.length); i++) {
+        const r = models[i];
+        const pct = Math.max(4, Math.round(((Number(r.totalTok) || 0) / maxM) * 100));
+        html +=
+          '<div class="ag-lg-row">' +
+          '<div class="ag-lg-row-top"><span class="ag-lg-name">' + escLedger(r.model || 'unknown') + '</span><span class="ag-lg-val">' + fmtLedgerTok(r.totalTok) + ' · ' + (r.calls || 0) + '次</span></div>' +
+          '<div class="ag-lg-track"><div class="ag-lg-fill" style="width:' + pct + '%"></div></div>' +
+          '</div>';
+      }
+      html += '</div></div>';
+    }
+
+    if (tools.length > 0) {
+      const maxT = tools.reduce((m, r) => Math.max(m, Number(r.avgTok) || 0), 1);
+      html += '<div class="ag-lg-card"><div class="ag-lg-sec-hd"><span>上下文大户（MCP / 工具）</span><span>均值</span></div><div class="ag-lg-list">';
+      for (let i = 0; i < Math.min(6, tools.length); i++) {
+        const r = tools[i];
+        const pct = Math.max(4, Math.round(((Number(r.avgTok) || 0) / maxT) * 100));
+        const tag = r.isMcp ? '<span class="ag-lg-tag">MCP</span>' : '';
+        html +=
+          '<div class="ag-lg-row">' +
+          '<div class="ag-lg-row-top"><span class="ag-lg-name">' + tag + escLedger(r.name || '') + '</span><span class="ag-lg-val">' + fmtLedgerTok(r.avgTok) + ' tok</span></div>' +
+          '<div class="ag-lg-track"><div class="ag-lg-fill is-tool" style="width:' + pct + '%"></div></div>' +
+          '</div>';
+      }
+      html += '</div></div>';
+    }
+
+    if (!s.calls && daily.length === 0) {
+      html += '<div class="ag-lg-empty">暂无跨会话统计记录，开始对话后会自动汇总。</div>';
+    }
+    el.innerHTML = html;
   }
 
   function showHover(html, anchor, compact) {
