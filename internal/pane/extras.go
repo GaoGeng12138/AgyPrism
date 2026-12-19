@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	agyprism "github.com/GaoGeng12138/AgyPrism"
-	"github.com/GaoGeng12138/AgyPrism/internal/bundle"
 	"github.com/GaoGeng12138/AgyPrism/internal/installer"
 	"github.com/GaoGeng12138/AgyPrism/internal/shared"
 )
@@ -24,18 +22,6 @@ type ProfileSnapshot struct {
 	Config        json.RawMessage `json:"config"`
 	CustomCSS     string          `json:"customCss,omitempty"`
 	I18nOverride  json.RawMessage `json:"i18nOverride,omitempty"`
-}
-
-// CloneThemeResult 表示将主题包克隆到 user/themes/<id>/ 的结果。
-type CloneThemeResult struct {
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	Dir        string         `json:"dir"`
-	Snapshot   StudioSnapshot `json:"-"`
-	Settings   SettingsView   `json:"settings"`
-	Cursor     string         `json:"cursor"`
-	ThemeCSS   string         `json:"themeCss"`
-	PreviewCSS string         `json:"previewCss"`
 }
 
 func readLimitedText(path string, maxBytes int) string {
@@ -139,101 +125,4 @@ func (a *API) ImportProfile(snap ProfileSnapshot) (StudioSnapshot, error) {
 		a.OnConfigChanged()
 	}
 	return a.ReadStudioSnapshot(), nil
-}
-
-// CloneTheme 将已有内置或外置主题克隆到 user/themes/<newId>/，方便用户直接二开与热重载。
-func (a *API) CloneTheme(sourceID, targetID, targetName string) (CloneThemeResult, error) {
-	srcID := strings.TrimSpace(sourceID)
-	if !bundle.IsValidThemeID(srcID) {
-		return CloneThemeResult{}, settingsValidationError{"无效的源主题 ID"}
-	}
-	userThemesDir := filepath.Join(a.RootDir, "user", "themes")
-	if err := os.MkdirAll(userThemesDir, 0o700); err != nil {
-		return CloneThemeResult{}, err
-	}
-
-	dstID := strings.TrimSpace(strings.ToLower(targetID))
-	if dstID == "" {
-		base := srcID + "-custom"
-		dstID = base
-		for i := 2; i <= 99; i++ {
-			if _, err := os.Stat(filepath.Join(userThemesDir, dstID)); os.IsNotExist(err) {
-				break
-			}
-			dstID = fmt.Sprintf("%s-%d", base, i)
-		}
-	}
-	if !bundle.IsValidThemeID(dstID) {
-		return CloneThemeResult{}, settingsValidationError{"目标主题 ID 仅允许小写字母、数字和连字符"}
-	}
-	dstDir := filepath.Join(userThemesDir, dstID)
-	if _, err := os.Stat(dstDir); err == nil {
-		return CloneThemeResult{}, settingsValidationError{"目标主题目录已存在：" + dstID}
-	}
-
-	src := a.themeSource()
-	readThemeFile := func(filename string) (string, bool) {
-		// 优先读取外置同名主题文件，否则从内置/核心主题目录读取。
-		userPath := filepath.Join(userThemesDir, srcID, filename)
-		if info, err := os.Stat(userPath); err == nil && !info.IsDir() {
-			if b, err := os.ReadFile(userPath); err == nil {
-				return string(b), true
-			}
-		}
-		rel := "themes/" + srcID + "/" + filename
-		return src.ReadCoreFile(rel)
-	}
-
-	manifestRaw, okManifest := readThemeFile("theme.json")
-	paletteRaw, okPalette := readThemeFile("palette.json")
-	if !okManifest || !okPalette {
-		return CloneThemeResult{}, settingsValidationError{"找不到源主题包：" + srcID}
-	}
-
-	manifestDoc := shared.NewOrderedMap()
-	if err := json.Unmarshal([]byte(shared.StripUtf8Bom(manifestRaw)), manifestDoc); err != nil {
-		return CloneThemeResult{}, fmt.Errorf("解析源 theme.json 失败：%w", err)
-	}
-	origName := srcID
-	if v, ok := manifestDoc.Get("name"); ok {
-		if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
-			origName = strings.TrimSpace(s)
-		}
-	}
-	finalName := strings.TrimSpace(targetName)
-	if finalName == "" {
-		finalName = origName + " · 定制"
-	}
-	manifestDoc.Set("id", dstID)
-	manifestDoc.Set("name", finalName)
-
-	if err := os.MkdirAll(dstDir, 0o700); err != nil {
-		return CloneThemeResult{}, err
-	}
-	if err := installer.WriteFileAtomic(filepath.Join(dstDir, "theme.json"), shared.MarshalPretty(manifestDoc, "  "), 0o600); err != nil {
-		return CloneThemeResult{}, err
-	}
-	if err := installer.WriteFileAtomic(filepath.Join(dstDir, "palette.json"), []byte(paletteRaw), 0o600); err != nil {
-		return CloneThemeResult{}, err
-	}
-	for _, opt := range []string{"base.css", "icons.css", "hook.js"} {
-		if content, ok := readThemeFile(opt); ok && content != "" {
-			_ = installer.WriteFileAtomic(filepath.Join(dstDir, opt), []byte(content), 0o600)
-		}
-	}
-
-	if a.OnConfigChanged != nil {
-		a.OnConfigChanged()
-	}
-	snap := a.ReadStudioSnapshot()
-	return CloneThemeResult{
-		ID:         dstID,
-		Name:       finalName,
-		Dir:        dstDir,
-		Snapshot:   snap,
-		Settings:   snap.Settings,
-		Cursor:     snap.Cursor,
-		ThemeCSS:   snap.ThemeCSS,
-		PreviewCSS: snap.PreviewCSS,
-	}, nil
 }

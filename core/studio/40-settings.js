@@ -1181,12 +1181,20 @@
     const cfg = (s && s.config) || {};
     const disabled = !st.settingsLoaded || cfg.enabled === false;
 
-    const privacySw = dom.privacySw || byId('ag-st-privacy-sw');
-    if (privacySw) {
-      const on = Boolean(cfg.privacyMode);
-      privacySw.disabled = disabled;
-      privacySw.classList.toggle('is-on', on);
-      privacySw.setAttribute('aria-checked', on ? 'true' : 'false');
+    const rawPrivacy = cfg.privacyMode;
+    const privacyLevel =
+      rawPrivacy === 'deep'
+        ? 'deep'
+        : rawPrivacy === 'light' || rawPrivacy === true
+          ? 'light'
+          : 'off';
+    const privacyBtns = Array.isArray(dom.privacyBtns) ? dom.privacyBtns : [];
+    for (let i = 0; i < privacyBtns.length; i++) {
+      const b = privacyBtns[i];
+      const on = b.getAttribute('data-privacy-mode') === privacyLevel;
+      b.disabled = disabled;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     const soundSw = dom.notifySoundSw || byId('ag-st-notify-sound-sw');
     if (soundSw) {

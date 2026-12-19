@@ -1,163 +1,100 @@
-/* AgyPrism 工作台增强：长对话大纲导航、快捷提示词胶囊、隐私脱敏模式与环境体检扩展 */
+/* AgyPrism 工作台增强：原生对话导航美化、快捷提示词胶囊、隐私脱敏模式与环境体检扩展 */
 
-/* 1. 隐私脱敏 / 截屏模式（纯 CSS 零运行时开销，悬停单条可临时查看） */
-html[data-ag-privacy="1"] [data-testid="conversation-row-sidebar"] a[href^="/c/"],
-html[data-ag-privacy="1"] [data-testid="conversation-row-sidebar"] span.truncate,
-html[data-ag-privacy="1"] [data-testid="conversation-row-history"] a[href^="/c/"],
-html[data-ag-privacy="1"] [data-testid="conversation-row-history"] span.truncate,
-html[data-ag-privacy="1"] [data-testid="breadcrumb-segment"],
-html[data-ag-privacy="1"] [class*="file-path"],
-html[data-ag-privacy="1"] .ag-mq-quota-val,
-html[data-ag-privacy="1"] .ag-mq-reset {
+/* 1. 隐私脱敏 / 截屏模式（分级：light 仅周边 / deep 含当前对话；纯 CSS 零运行时开销，悬停单条可临时查看） */
+/* 1a. 轻度脱敏（light 与 deep 均生效）：侧栏标题、历史标题、面包屑路径、文件路径、配额数字、原生导航提问条目 */
+html[data-ag-privacy] [data-testid="conversation-row-sidebar"] a[href^="/c/"],
+html[data-ag-privacy] [data-testid="conversation-row-sidebar"] span.truncate,
+html[data-ag-privacy] [data-testid="conversation-row-history"] a[href^="/c/"],
+html[data-ag-privacy] [data-testid="conversation-row-history"] span.truncate,
+html[data-ag-privacy] [data-testid="breadcrumb-segment"],
+html[data-ag-privacy] [class*="file-path"],
+html[data-ag-privacy] .ag-mq-quota-val,
+html[data-ag-privacy] .ag-mq-reset,
+html[data-ag-privacy] [data-testid="conversation-navigator-turn"] {
   filter: blur(5px) !important;
   transition: filter 140ms ease;
 }
 
-html[data-ag-privacy="1"] [data-testid="conversation-row-sidebar"]:hover a[href^="/c/"],
-html[data-ag-privacy="1"] [data-testid="conversation-row-sidebar"]:hover span.truncate,
-html[data-ag-privacy="1"] [data-testid="conversation-row-history"]:hover a[href^="/c/"],
-html[data-ag-privacy="1"] [data-testid="conversation-row-history"]:hover span.truncate,
-html[data-ag-privacy="1"] [data-testid="breadcrumb-segment"]:hover,
-html[data-ag-privacy="1"] [class*="file-path"]:hover {
+html[data-ag-privacy] [data-testid="conversation-row-sidebar"]:hover a[href^="/c/"],
+html[data-ag-privacy] [data-testid="conversation-row-sidebar"]:hover span.truncate,
+html[data-ag-privacy] [data-testid="conversation-row-history"]:hover a[href^="/c/"],
+html[data-ag-privacy] [data-testid="conversation-row-history"]:hover span.truncate,
+html[data-ag-privacy] [data-testid="breadcrumb-segment"]:hover,
+html[data-ag-privacy] [class*="file-path"]:hover,
+html[data-ag-privacy] .ag-mq-quota-val:hover,
+html[data-ag-privacy] .ag-mq-reset:hover,
+html[data-ag-privacy] [data-testid="conversation-navigator-turn"]:hover {
   filter: none !important;
 }
 
-/* 2. 长对话提问大纲刻度条（无边框色块层级，悬停展开目录） */
-#ag-outline-rail {
-  position: fixed;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 9990;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  pointer-events: none;
-  font-family: var(--font-sans, system-ui, sans-serif);
+/* 1b. 深度脱敏（仅 deep 生效）：同步模糊当前对话正文、用户提问、代码块与输入框，悬停/聚焦单块临时清晰 */
+html[data-ag-privacy="deep"] [data-testid="user-message-content"],
+html[data-ag-privacy="deep"] .agy-user-bubble,
+html[data-ag-privacy="deep"] [data-markdown-root],
+html[data-ag-privacy="deep"] .prose,
+html[data-ag-privacy="deep"] .markdown,
+html[data-ag-privacy="deep"] .chat-message,
+html[data-ag-privacy="deep"] [data-main-content-body] pre,
+html[data-ag-privacy="deep"] [data-side-panel-body] pre,
+html[data-ag-privacy="deep"] [data-lexical-editor="true"],
+html[data-ag-privacy="deep"] [data-main-content-body] [contenteditable="true"],
+html[data-ag-privacy="deep"] [data-main-content-body] textarea {
+  filter: blur(6px) !important;
+  transition: filter 140ms ease;
 }
 
-#ag-outline-rail .ag-ol-ticks {
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
-  padding: 8px 5px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--popover, #1e1e24) 72%, transparent);
-  box-shadow: var(--ag-menu-shadow, 0 8px 24px rgba(0, 0, 0, 0.18));
-  transition: opacity 160ms ease, background 160ms ease;
+html[data-ag-privacy="deep"] [data-testid="user-message-content"]:hover,
+html[data-ag-privacy="deep"] .agy-user-bubble:hover,
+html[data-ag-privacy="deep"] [data-markdown-root]:hover,
+html[data-ag-privacy="deep"] .prose:hover,
+html[data-ag-privacy="deep"] .markdown:hover,
+html[data-ag-privacy="deep"] .chat-message:hover,
+html[data-ag-privacy="deep"] :is([data-markdown-root], .prose, .markdown, .chat-message):hover pre,
+html[data-ag-privacy="deep"] [data-main-content-body] pre:hover,
+html[data-ag-privacy="deep"] [data-side-panel-body] pre:hover,
+html[data-ag-privacy="deep"] [data-lexical-editor="true"]:is(:hover, :focus, :focus-within),
+html[data-ag-privacy="deep"] [data-main-content-body] [contenteditable="true"]:is(:hover, :focus, :focus-within),
+html[data-ag-privacy="deep"] [data-main-content-body] textarea:is(:hover, :focus) {
+  filter: none !important;
 }
 
-#ag-outline-rail .ag-ol-tick {
-  width: 12px;
-  height: 3px;
-  border-radius: 999px;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  background: color-mix(in srgb, var(--foreground, #e5e7eb) 32%, transparent);
-  transition: width 140ms ease, background 140ms ease;
-}
-
-#ag-outline-rail .ag-ol-tick:hover,
-#ag-outline-rail .ag-ol-tick.is-active {
-  width: 20px;
-  background: var(--primary, var(--ag-tt-accent, #6366f1));
-}
-
-#ag-outline-rail .ag-ol-pop {
-  pointer-events: auto;
-  position: absolute;
-  right: 28px;
-  top: 50%;
-  transform: translateY(-50%) translateX(6px);
-  width: 248px;
-  max-height: min(62vh, 420px);
-  display: flex;
-  flex-direction: column;
-  border-radius: 12px;
-  background: var(--popover, #1e1e24);
+/* 2. 原生对话导航条纯 CSS 主题美化（零 JS 开销、无 backdrop-filter；外层容器保持透明，仅美化悬浮目录与条目） */
+html[data-ag-theme]:not([data-ag-native-theme="active"]) :is([role="menu"], [role="listbox"], .bg-popover, [data-base-ui-portal] > div, [data-floating-ui-portal] > div):has([data-testid="conversation-navigator-turn"]) {
+  background: color-mix(in srgb, var(--popover, #1e1e24) 94%, transparent) !important;
   color: var(--popover-foreground, var(--foreground, #f3f4f6));
-  box-shadow: var(--ag-menu-shadow, 0 14px 36px rgba(0, 0, 0, 0.24));
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 150ms ease, transform 150ms ease, visibility 150ms ease;
-  overflow: hidden;
+  border-color: color-mix(in srgb, var(--primary, var(--ag-tt-accent, #6366f1)) 18%, transparent) !important;
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: var(--ag-menu-shadow, 0 14px 36px rgba(0, 0, 0, 0.24)) !important;
 }
 
-#ag-outline-rail:hover .ag-ol-pop,
-#ag-outline-rail[data-open="1"] .ag-ol-pop {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(-50%) translateX(0);
-}
-
-#ag-outline-rail .ag-ol-hd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 12px 7px;
-  font-size: 11.5px;
-  font-weight: 600;
-  opacity: 0.82;
-  background: color-mix(in srgb, var(--foreground, #ffffff) 3.5%, transparent);
-}
-
-#ag-outline-rail .ag-ol-list {
-  overflow-y: auto;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-#ag-outline-rail .ag-ol-item {
-  width: 100%;
-  text-align: left;
-  border: none;
-  background: transparent;
-  color: inherit;
-  padding: 6px 8px;
+html[data-ag-theme]:not([data-ag-native-theme="active"]) [data-testid="conversation-navigator-turn"] {
+  position: relative;
   border-radius: 8px;
-  cursor: pointer;
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  font-size: 12px;
-  line-height: 1.35;
-  transition: background 120ms ease;
+  padding-inline: 10px;
+  transition: background 140ms ease, color 140ms ease;
 }
 
-#ag-outline-rail .ag-ol-item:hover {
-  background: color-mix(in srgb, var(--foreground, #ffffff) 8%, transparent);
+html[data-ag-theme]:not([data-ag-native-theme="active"]) [data-testid="conversation-navigator-turn"]:hover {
+  background: color-mix(in srgb, var(--primary, var(--ag-tt-accent, #6366f1)) 14%, transparent) !important;
+  color: var(--foreground, #f3f4f6);
 }
 
-#ag-outline-rail .ag-ol-idx {
-  flex: none;
-  font-size: 10.5px;
+html[data-ag-theme]:not([data-ag-native-theme="active"]) [data-testid="conversation-navigator-turn"]:is([data-active="true"], [data-selected="true"], [aria-current="true"], [aria-selected="true"]) {
+  background: color-mix(in srgb, var(--primary, var(--ag-tt-accent, #6366f1)) 18%, transparent) !important;
+  color: var(--primary, var(--ag-tt-accent, #6366f1)) !important;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--primary, var(--ag-tt-accent, #6366f1));
-  min-width: 18px;
 }
 
-#ag-outline-rail .ag-ol-txt {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-}
-
-@keyframes ag-outline-flash {
-  0% { background-color: transparent; }
-  35% { background-color: color-mix(in srgb, var(--primary, #6366f1) 18%, transparent); }
-  100% { background-color: transparent; }
-}
-
-.ag-outline-target-flash {
-  animation: ag-outline-flash 900ms ease-out;
-  border-radius: 10px;
+html[data-ag-theme]:not([data-ag-native-theme="active"]) [data-testid="conversation-navigator-turn"]:is([data-active="true"], [data-selected="true"], [aria-current="true"], [aria-selected="true"])::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 22%;
+  bottom: 22%;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--primary, var(--ag-tt-accent, #6366f1));
 }
 
 /* 3. 快捷提示词模糊搜索胶囊 */

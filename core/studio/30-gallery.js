@@ -325,31 +325,6 @@
     stateSlot.appendChild(activeBadge);
     stateSlot.appendChild(createEl('span', 'ag-st-card-queued', '已选 · 待启用'));
     stateSlot.appendChild(createEl('span', 'ag-st-card-apply', '切换'));
-    const cloneBtn = createEl('button', 'ag-st-card-clone', '克隆');
-    cloneBtn.type = 'button';
-    cloneBtn.title = '克隆到 user/themes/ 进行热重载二开';
-    cloneBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      if (cloneBtn.disabled) return;
-      cloneBtn.disabled = true;
-      cloneBtn.textContent = '克隆中…';
-      callBackend('studio_clone_theme', { sourceId: id })
-        .then((res) => {
-          if (res && res.settings) {
-            applySettingsData(res.settings, true, res.themeCss, res.previewCss);
-          }
-          showToast('已克隆到外置主题：' + (res && res.id ? res.id : id + '-custom'), false);
-        })
-        .catch((err) => {
-          showToast((err && err.message) || '克隆主题失败', true);
-        })
-        .finally(() => {
-          cloneBtn.disabled = false;
-          cloneBtn.textContent = '克隆';
-        });
-    });
-    stateSlot.appendChild(cloneBtn);
     top.appendChild(stateSlot);
     body.appendChild(top);
 

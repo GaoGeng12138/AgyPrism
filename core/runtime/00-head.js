@@ -20,7 +20,6 @@
       metrics: true,
       skillHealth: true,
       zoomShortcuts: true,
-      outline: true,
       promptPalette: true,
       customCss: true,
       customJs: true
@@ -36,7 +35,7 @@
   const AG_THEME_SDK = { createLiveScene: null, blobUrl: null };
   const DEFAULT_PRESET = boot.preset || 'light';
   const DEFAULT_EXCLUDE_I18N =
-    'code, pre, kbd, samp, textarea, input, style, script, noscript, [contenteditable="true"], [data-markdown-root], [data-testid="user-message-content"], .agy-user-bubble, .monaco-editor, .monaco-diff-editor, .xterm, [class*="onyx-key"], .prose, .markdown, [class*="chat-message"], [class*="group/file-title"], [class*="file-title"], [class*="file-path"], [data-path], [data-file-path], [data-testid="breadcrumb-segment"], [data-testid="conversation-row-sidebar"] a[href^="/c/"], [data-testid="conversation-row-sidebar"] span.truncate, [data-testid="conversation-row-history"] a[href^="/c/"], [data-testid="conversation-row-history"] span.truncate, [data-testid="conversation-navigator-turn"], #ag-live-metrics-pill, .ag-live-metrics-pill, #ag-live-metrics-tooltip, #ag-skill-health-tooltip, #ag-outline-rail, #ag-prompt-palette, #ag-workbench-toast';
+    'code, pre, kbd, samp, textarea, input, style, script, noscript, [contenteditable="true"], [data-markdown-root], [data-testid="user-message-content"], .agy-user-bubble, .monaco-editor, .monaco-diff-editor, .xterm, [class*="onyx-key"], .prose, .markdown, [class*="chat-message"], [class*="group/file-title"], [class*="file-title"], [class*="file-path"], [data-path], [data-file-path], [data-testid="breadcrumb-segment"], [data-testid="conversation-row-sidebar"] a[href^="/c/"], [data-testid="conversation-row-sidebar"] span.truncate, [data-testid="conversation-row-history"] a[href^="/c/"], [data-testid="conversation-row-history"] span.truncate, [data-testid="conversation-navigator-turn"], #ag-live-metrics-pill, .ag-live-metrics-pill, #ag-live-metrics-tooltip, #ag-skill-health-tooltip, #ag-prompt-palette, #ag-workbench-toast';
 
   const SELECTORS = Object.assign(
     {

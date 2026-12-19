@@ -38,7 +38,7 @@ type bootPayloadWire struct {
 	SceneQuality       string                           `json:"sceneQuality"`
 	ThemeSettings      map[string]ThemeBackdropOverride `json:"themeSettings,omitempty"`
 	Typography         TypographyConfig                 `json:"typography,omitempty"`
-	PrivacyMode        bool                             `json:"privacyMode,omitempty"`
+	PrivacyMode        string                           `json:"privacyMode,omitempty"`
 	TaskNotifySound    bool                             `json:"taskNotifySound"`
 	AutoTheme          AutoThemeConfig                  `json:"autoTheme,omitempty"`
 	Prompts            []PromptTemplate                 `json:"prompts,omitempty"`
@@ -609,7 +609,7 @@ type bootPayload struct {
 	SceneQuality       string                           `json:"sceneQuality"`
 	ThemeSettings      map[string]ThemeBackdropOverride `json:"themeSettings,omitempty"`
 	Typography         TypographyConfig                 `json:"typography,omitempty"`
-	PrivacyMode        bool                             `json:"privacyMode,omitempty"`
+	PrivacyMode        string                           `json:"privacyMode,omitempty"`
 	TaskNotifySound    bool                             `json:"taskNotifySound"`
 	AutoTheme          AutoThemeConfig                  `json:"autoTheme,omitempty"`
 	Prompts            []PromptTemplate                 `json:"prompts,omitempty"`
@@ -637,7 +637,7 @@ type bootUserConfig struct {
 	SceneQuality       string                           `json:"sceneQuality"`
 	ThemeSettings      map[string]ThemeBackdropOverride `json:"themeSettings,omitempty"`
 	Typography         TypographyConfig                 `json:"typography,omitempty"`
-	PrivacyMode        bool                             `json:"privacyMode,omitempty"`
+	PrivacyMode        string                           `json:"privacyMode,omitempty"`
 	TaskNotifySound    bool                             `json:"taskNotifySound"`
 	AutoTheme          AutoThemeConfig                  `json:"autoTheme,omitempty"`
 	Prompts            []PromptTemplate                 `json:"prompts,omitempty"`
@@ -804,16 +804,14 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 	sceneQuality := ResolveSceneQuality(strOf(userCfg["sceneQuality"]))
 	themeSettings := map[string]ThemeBackdropOverride{}
 	typography := TypographyConfig{}
-	privacyMode := false
+	privacyMode := DefaultPrivacyMode
 	taskNotifySound := true
 	autoTheme := AutoThemeConfig{DayStartHour: 7, NightStartHour: 19}
 	prompts := DefaultPromptTemplates()
 	if !safe {
 		themeSettings = ParseThemeSettingsMap(userCfg["themeSettings"])
 		typography = ParseTypographyConfig(userCfg["typography"])
-		if v, ok := userCfg["privacyMode"].(bool); ok {
-			privacyMode = v
-		}
+		privacyMode = ResolvePrivacyMode(userCfg["privacyMode"])
 		if v, ok := userCfg["taskNotifySound"].(bool); ok {
 			taskNotifySound = v
 		}

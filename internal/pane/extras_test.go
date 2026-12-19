@@ -8,7 +8,7 @@ import (
 	"github.com/GaoGeng12138/AgyPrism/internal/bundle"
 )
 
-func TestExportImportProfileAndCloneTheme(t *testing.T) {
+func TestExportImportProfile(t *testing.T) {
 	root := t.TempDir()
 	userDir := filepath.Join(root, "user")
 	if err := os.MkdirAll(userDir, 0o700); err != nil {
@@ -44,19 +44,26 @@ func TestExportImportProfileAndCloneTheme(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportProfile failed: %v", err)
 	}
-	if !snap.Settings.Config.PrivacyMode {
-		t.Fatalf("expected imported privacyMode=true")
+	if snap.Settings.Config.PrivacyMode != "light" {
+		t.Fatalf("expected imported legacy privacyMode=true to normalize to light, got %q", snap.Settings.Config.PrivacyMode)
 	}
 
-	// 验证内置主题克隆到 user/themes/
-	cloned, err := api2.CloneTheme("washi", "washi-test", "宣墨测试版")
+	// 验证分级隐私脱敏模式（deep / off）以及非法值校验
+	viewDeep, err := api2.SaveSettings(SettingsPatch{PrivacyMode: "deep"})
 	if err != nil {
-		t.Fatalf("CloneTheme failed: %v", err)
+		t.Fatalf("SaveSettings(deep) failed: %v", err)
 	}
-	if cloned.ID != "washi-test" || cloned.Name != "宣墨测试版" {
-		t.Fatalf("unexpected cloned metadata: %+v", cloned)
+	if viewDeep.Config.PrivacyMode != "deep" {
+		t.Fatalf("expected privacyMode=deep, got %q", viewDeep.Config.PrivacyMode)
 	}
-	if _, err := os.Stat(filepath.Join(root2, "user", "themes", "washi-test", "palette.json")); err != nil {
-		t.Fatalf("expected cloned palette.json to exist: %v", err)
+	if _, err := api2.SaveSettings(SettingsPatch{PrivacyMode: "invalid-level"}); err == nil {
+		t.Fatalf("expected invalid privacyMode to fail validation")
+	}
+	viewOff, err := api2.SaveSettings(SettingsPatch{PrivacyMode: "off"})
+	if err != nil {
+		t.Fatalf("SaveSettings(off) failed: %v", err)
+	}
+	if viewOff.Config.PrivacyMode != "off" {
+		t.Fatalf("expected privacyMode=off, got %q", viewOff.Config.PrivacyMode)
 	}
 }

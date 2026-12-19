@@ -1,4 +1,4 @@
-  // 工作台增强模块：长对话提问大纲导航、快捷提示词胶囊、隐私脱敏模式与自动切换主题
+  // 工作台增强模块：快捷提示词胶囊、隐私脱敏模式与自动切换主题
   (function initWorkbenchExtras() {
     if (typeof IS_SWARM_PLUGIN_FRAME !== 'undefined' && IS_SWARM_PLUGIN_FRAME) return;
 
@@ -6,21 +6,25 @@
       try { window.__ag_cleanup_workbench_extras(); } catch (e) {}
     }
 
-    const OUTLINE_ID = 'ag-outline-rail';
     const PALETTE_ID = 'ag-prompt-palette';
     const TOAST_ID = 'ag-workbench-toast';
 
-    let privacyMode = Boolean(boot && boot.privacyMode);
+    function normalizePrivacyMode(raw) {
+      if (raw === true) return 'light';
+      if (raw === false || raw == null) return 'off';
+      const s = String(raw).trim().toLowerCase();
+      if (s === 'deep' || s === '2' || s === 'full' || s === 'strict') return 'deep';
+      if (s === 'light' || s === '1' || s === 'true' || s === 'soft' || s === 'mild') return 'light';
+      return 'off';
+    }
+
+    let privacyMode = normalizePrivacyMode(boot && boot.privacyMode);
     let taskNotifySound = !boot || boot.taskNotifySound !== false;
     let autoThemeCfg = boot && boot.autoTheme && typeof boot.autoTheme === 'object' ? boot.autoTheme : {};
     let promptList = Array.isArray(boot && boot.prompts) ? boot.prompts : [];
 
     window.__ag_task_notify_sound = taskNotifySound;
 
-    let outlineTimer = null;
-    let outlineObserver = null;
-    let outlineItems = [];
-    let outlineSig = '';
     let autoThemeTimer = null;
     let lastAutoThemeApplied = '';
     let toastTimer = null;
@@ -61,143 +65,29 @@
       }, 2400);
     }
 
-    // 1. 隐私脱敏模式
-    function applyPrivacyMode(on, silent) {
-      privacyMode = Boolean(on);
+    // 1. 隐私脱敏模式（分级：off / light / deep，纯 CSS 零运行时开销）
+    function applyPrivacyMode(mode, silent) {
+      privacyMode = normalizePrivacyMode(mode);
       try {
-        if (privacyMode) {
-          document.documentElement.setAttribute('data-ag-privacy', '1');
-        } else {
+        if (privacyMode === 'off') {
           document.documentElement.removeAttribute('data-ag-privacy');
+        } else {
+          document.documentElement.setAttribute('data-ag-privacy', privacyMode);
         }
       } catch (e) {}
       if (!silent) {
-        showWorkbenchToast(privacyMode ? '已开启隐私脱敏模式 (Alt+Shift+P)' : '已关闭隐私脱敏模式');
+        const tip =
+          privacyMode === 'light'
+            ? '隐私脱敏：轻度（侧栏、路径与配额） (Alt+Shift+P)'
+            : privacyMode === 'deep'
+              ? '隐私脱敏：深度（含当前对话，悬停查看） (Alt+Shift+P)'
+              : '已关闭隐私脱敏模式';
+        showWorkbenchToast(tip);
       }
     }
     applyPrivacyMode(privacyMode, true);
 
-    // 2. 长对话提问大纲导航
-    function isOutlineEnabled() {
-      return typeof MODULES === 'object' && MODULES ? MODULES.outline !== false : true;
-    }
-
-    function removeOutlineRail() {
-      const el = document.getElementById(OUTLINE_ID);
-      if (el) el.remove();
-      outlineItems = [];
-      outlineSig = '';
-    }
-
-    function collectUserTurns() {
-      const nodes = document.querySelectorAll('[data-testid="user-message-content"], .agy-user-bubble');
-      const items = [];
-      const seen = new Set();
-      for (let i = 0; i < nodes.length; i++) {
-        const node = nodes[i];
-        if (!node || !node.isConnected) continue;
-        // 避免嵌套匹配导致重复计数
-        if (node.closest && node.parentElement && node.parentElement.closest('[data-testid="user-message-content"], .agy-user-bubble')) {
-          continue;
-        }
-        if (seen.has(node)) continue;
-        seen.add(node);
-        const text = String(node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
-        if (!text) continue;
-        items.push({
-          el: node,
-          idx: items.length + 1,
-          text: text.length > 28 ? text.slice(0, 28) + '…' : text
-        });
-      }
-      return items;
-    }
-
-    function renderOutlineRail() {
-      if (!isOutlineEnabled() || !document.body) {
-        removeOutlineRail();
-        return;
-      }
-      const items = collectUserTurns();
-      if (items.length < 2) {
-        removeOutlineRail();
-        return;
-      }
-      const sig = items.map((it) => it.idx + ':' + it.text).join('|');
-      outlineItems = items;
-      let rail = document.getElementById(OUTLINE_ID);
-      if (rail && sig === outlineSig) return;
-      outlineSig = sig;
-
-      if (!rail) {
-        rail = document.createElement('div');
-        rail.id = OUTLINE_ID;
-        rail.setAttribute('data-ag-no-i18n', '1');
-        rail.setAttribute('aria-label', '长对话提问大纲');
-        rail.addEventListener('click', (e) => {
-          const btn = e.target && e.target.closest ? e.target.closest('[data-ol-idx]') : null;
-          if (!btn) return;
-          const idx = Number(btn.getAttribute('data-ol-idx'));
-          const hit = outlineItems[idx];
-          if (!hit || !hit.el || !hit.el.isConnected) return;
-          try {
-            hit.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            hit.el.classList.remove('ag-outline-target-flash');
-            void hit.el.offsetWidth;
-            hit.el.classList.add('ag-outline-target-flash');
-            setTimeout(() => {
-              if (hit.el && hit.el.isConnected) hit.el.classList.remove('ag-outline-target-flash');
-            }, 950);
-          } catch (err) {}
-        });
-        document.body.appendChild(rail);
-      }
-
-      // 刻度条最多渲染 24 条避免超长会话撑出屏幕，目录列表保留完整条目可滚动
-      const step = items.length > 24 ? Math.ceil(items.length / 24) : 1;
-      let ticksHtml = '<div class="ag-ol-ticks">';
-      for (let i = 0; i < items.length; i += step) {
-        ticksHtml += '<button type="button" class="ag-ol-tick" data-ol-idx="' + i + '" title="#' + items[i].idx + ' ' + escapeHtml(items[i].text) + '"></button>';
-      }
-      ticksHtml += '</div>';
-
-      let popHtml = '<div class="ag-ol-pop"><div class="ag-ol-hd"><span>提问大纲</span><span>' + items.length + ' 轮</span></div><div class="ag-ol-list">';
-      for (let i = 0; i < items.length; i++) {
-        popHtml += '<button type="button" class="ag-ol-item" data-ol-idx="' + i + '"><span class="ag-ol-idx">#' + items[i].idx + '</span><span class="ag-ol-txt">' + escapeHtml(items[i].text) + '</span></button>';
-      }
-      popHtml += '</div></div>';
-      rail.innerHTML = ticksHtml + popHtml;
-    }
-
-    function scheduleOutlineScan() {
-      if (!isOutlineEnabled()) return;
-      if (outlineTimer) return;
-      outlineTimer = setTimeout(() => {
-        outlineTimer = null;
-        if (!document.hidden) renderOutlineRail();
-      }, 380);
-    }
-
-    if (typeof MutationObserver === 'function' && document.body) {
-      outlineObserver = new MutationObserver((mutations) => {
-        if (document.hidden || !isOutlineEnabled()) return;
-        for (let i = 0; i < mutations.length; i++) {
-          const t = mutations[i].target;
-          if (t && t.id === OUTLINE_ID) continue;
-          if (t && t.closest && (t.closest('#' + OUTLINE_ID) || t.closest('#' + PALETTE_ID))) continue;
-          if (mutations[i].addedNodes && mutations[i].addedNodes.length > 0) {
-            scheduleOutlineScan();
-            break;
-          }
-        }
-      });
-      try {
-        outlineObserver.observe(document.body, { childList: true, subtree: true });
-      } catch (e) {}
-      scheduleOutlineScan();
-    }
-
-    // 3. 快捷提示词模糊搜索胶囊
+    // 2. 快捷提示词模糊搜索胶囊
     function isPromptPaletteEnabled() {
       return typeof MODULES === 'object' && MODULES ? MODULES.promptPalette !== false : true;
     }
@@ -447,11 +337,12 @@
     let lastSemicolonAt = 0;
     const onKeydown = (e) => {
       if (!e || e.isComposing) return;
-      // Alt+Shift+P：一键切换隐私脱敏模式
+      // Alt+Shift+P：循环切换隐私脱敏级别（关闭 -> 轻度 -> 深度 -> 关闭）
       if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && String(e.key || '').toLowerCase() === 'p') {
         e.preventDefault();
         e.stopPropagation();
-        applyPrivacyMode(!privacyMode, false);
+        const nextMode = privacyMode === 'off' ? 'light' : privacyMode === 'light' ? 'deep' : 'off';
+        applyPrivacyMode(nextMode, false);
         return;
       }
       // Alt+/：打开快捷提示词胶囊
@@ -491,8 +382,11 @@
 
     window.__ag_apply_workbench_prefs = function (prefs) {
       if (!prefs || typeof prefs !== 'object') return;
-      if (typeof prefs.privacyMode === 'boolean' && prefs.privacyMode !== privacyMode) {
-        applyPrivacyMode(prefs.privacyMode, true);
+      if (Object.prototype.hasOwnProperty.call(prefs, 'privacyMode')) {
+        const next = normalizePrivacyMode(prefs.privacyMode);
+        if (next !== privacyMode) {
+          applyPrivacyMode(next, true);
+        }
       }
       if (typeof prefs.taskNotifySound === 'boolean') {
         taskNotifySound = prefs.taskNotifySound;
@@ -509,10 +403,6 @@
     };
 
     window.__ag_cleanup_workbench_extras = function () {
-      if (outlineTimer) {
-        clearTimeout(outlineTimer);
-        outlineTimer = null;
-      }
       if (autoThemeTimer) {
         clearInterval(autoThemeTimer);
         autoThemeTimer = null;
@@ -521,13 +411,8 @@
         clearTimeout(toastTimer);
         toastTimer = null;
       }
-      if (outlineObserver) {
-        try { outlineObserver.disconnect(); } catch (e) {}
-        outlineObserver = null;
-      }
       window.removeEventListener('keydown', onKeydown, true);
       document.removeEventListener('click', onDocClick, true);
-      removeOutlineRail();
       const pp = document.getElementById(PALETTE_ID);
       if (pp) pp.remove();
       const t = document.getElementById(TOAST_ID);

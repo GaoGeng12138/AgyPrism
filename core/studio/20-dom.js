@@ -1497,9 +1497,40 @@
       return { row, sw };
     }
 
-    const privacyRow = makeToggleRow('ag-st-privacy-sw', '隐私脱敏 / 截屏模式', '模糊侧栏会话标题与配额数字（快捷键 Alt+Shift+P）');
-    dom.privacySw = privacyRow.sw;
-    secWb.appendChild(privacyRow.row);
+    const privacyRow = createEl('div', 'ag-st-row');
+    const privacyInfo = createEl('div', 'ag-st-row-info');
+    privacyInfo.appendChild(createEl('div', 'ag-st-row-label', '隐私脱敏 / 截屏模式'));
+    privacyInfo.appendChild(
+      createEl(
+        'div',
+        'ag-st-inline-note',
+        '轻度：模糊侧栏标题、路径与配额；深度：同步模糊当前对话正文（悬停临时查看，Alt+Shift+P 循环切换）'
+      )
+    );
+    const privacyCtrl = createEl('div', 'ag-st-row-ctrl');
+    const privacySeg = createEl('div', 'ag-st-seg');
+    privacySeg.id = 'ag-st-privacy-seg';
+    const PRIVACY_LEVELS = [
+      { val: 'off', label: '关闭' },
+      { val: 'light', label: '轻度' },
+      { val: 'deep', label: '深度' },
+    ];
+    const privacyBtns = [];
+    for (let i = 0; i < PRIVACY_LEVELS.length; i++) {
+      const item = PRIVACY_LEVELS[i];
+      const b = createEl('button', '', item.label);
+      b.type = 'button';
+      b.setAttribute('data-privacy-mode', item.val);
+      b.setAttribute('aria-pressed', 'false');
+      privacySeg.appendChild(b);
+      privacyBtns.push(b);
+    }
+    privacyCtrl.appendChild(privacySeg);
+    privacyRow.appendChild(privacyInfo);
+    privacyRow.appendChild(privacyCtrl);
+    dom.privacySeg = privacySeg;
+    dom.privacyBtns = privacyBtns;
+    secWb.appendChild(privacyRow);
 
     const soundRow = makeToggleRow('ag-st-notify-sound-sw', '任务提醒主题微音效', '窗口失焦时针对等待审批与长任务完成播放轻量合成音');
     dom.notifySoundSw = soundRow.sw;

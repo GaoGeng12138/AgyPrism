@@ -568,11 +568,14 @@
     }
 
     // 隐私脱敏、任务微音效、自动切主题与快捷提示词交互绑定
-    const privacySw = dom.privacySw || byId('ag-st-privacy-sw');
-    if (privacySw) {
-      privacySw.addEventListener('click', () => {
-        if (!st.settingsLoaded || privacySw.disabled) return;
-        saveSettingsPatch({ privacyMode: !privacySw.classList.contains('is-on') });
+    const privacySeg = dom.privacySeg || byId('ag-st-privacy-seg');
+    if (privacySeg) {
+      privacySeg.addEventListener('click', (e) => {
+        if (!st.settingsLoaded) return;
+        const b = e.target && e.target.closest ? e.target.closest('button[data-privacy-mode]') : null;
+        if (!b || b.disabled) return;
+        const mode = b.getAttribute('data-privacy-mode') || 'off';
+        saveSettingsPatch({ privacyMode: mode });
       });
     }
     const soundSw = dom.notifySoundSw || byId('ag-st-notify-sound-sw');

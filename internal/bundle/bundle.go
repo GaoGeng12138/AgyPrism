@@ -13,7 +13,7 @@ import (
 	"github.com/GaoGeng12138/AgyPrism/internal/shared"
 )
 
-var ModuleKeys = []string{"theme", "i18n", "metrics", "skillHealth", "zoomShortcuts", "outline", "promptPalette", "customCss", "customJs"}
+var ModuleKeys = []string{"theme", "i18n", "metrics", "skillHealth", "zoomShortcuts", "promptPalette", "customCss", "customJs"}
 
 // OptionalModuleKeys are valid runtime-only module toggles preserved by install without exposing them as default toggles.
 var OptionalModuleKeys = []string{"nativeThemeYield", "cdpAutoRelaunch"}
@@ -58,6 +58,39 @@ func ResolveSceneQuality(raw string) string {
 		return norm
 	}
 	return DefaultSceneQuality
+}
+
+const DefaultPrivacyMode = "off"
+
+// NormalizePrivacyMode 将隐私脱敏配置归一化为 "off" | "light" | "deep"，兼容旧版布尔值 true/false。
+func NormalizePrivacyMode(raw any) (string, bool) {
+	switch v := raw.(type) {
+	case bool:
+		if v {
+			return "light", true
+		}
+		return "off", true
+	case string:
+		switch strings.TrimSpace(strings.ToLower(v)) {
+		case "", "off", "0", "false", "none":
+			return "off", true
+		case "light", "1", "true", "soft", "mild":
+			return "light", true
+		case "deep", "2", "full", "strict":
+			return "deep", true
+		default:
+			return "", false
+		}
+	default:
+		return "", false
+	}
+}
+
+func ResolvePrivacyMode(raw any) string {
+	if norm, ok := NormalizePrivacyMode(raw); ok {
+		return norm
+	}
+	return DefaultPrivacyMode
 }
 
 // ThemeBackdropOverride stores per-theme user overrides under config.json "themeSettings"[themeId].
@@ -493,7 +526,7 @@ type ActiveConfig struct {
 	SceneQuality         string
 	ThemeSettings        map[string]ThemeBackdropOverride
 	Typography           TypographyConfig
-	PrivacyMode          bool
+	PrivacyMode          string
 	TaskNotifySound      bool
 	AutoTheme            AutoThemeConfig
 	Prompts              []PromptTemplate

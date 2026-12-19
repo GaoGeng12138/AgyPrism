@@ -836,12 +836,14 @@
     const { row, leftGroup, rightGroup } = ctx;
     const ps = getOrCreatePaneState(paneKey);
 
-    let pill = document.getElementById(pillId);
+    let pill = document.getElementById(pillId) || ps.pillEl;
     if (!pill) {
       pill = document.createElement('div');
       pill.id = pillId;
       pill.className = 'ag-live-metrics-pill';
       pill.setAttribute('data-ag-pane', paneKey);
+      // 先绑定到 paneState，防止 paintPill 回调期间重入 ensureMetricsPillForPane 时重复创建第二个同 id pill
+      ps.pillEl = pill;
       const textSpanId = paneKey === 'main' ? ' id="ag-live-metrics-text"' : '';
       pill.innerHTML =
         '<span' +
@@ -993,6 +995,7 @@
     } else if (pill.parentElement !== row || pill.nextElementSibling !== rightGroup) {
       row.insertBefore(pill, rightGroup);
     }
+    ps.pillEl = pill;
 
     if (needReobserve && typeof ResizeObserver !== 'undefined') {
       if (ps.ro) {

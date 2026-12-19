@@ -428,9 +428,14 @@ func (s *Server) handleToolsList() map[string]any {
 					"theme":              map[string]any{"type": "string"},
 					"telemetryLayout":    map[string]any{"type": "string", "enum": []string{"compact", "detailed"}},
 					"telemetryCacheMode": map[string]any{"type": "string", "enum": []string{"session", "step"}},
-					"dynamicBackground":  map[string]any{"type": "boolean"},
-					"privacyMode":        map[string]any{"type": "boolean"},
-					"taskNotifySound":    map[string]any{"type": "boolean"},
+					"dynamicBackground": map[string]any{"type": "boolean"},
+					"privacyMode": map[string]any{
+						"anyOf": []map[string]any{
+							{"type": "string", "enum": []string{"off", "light", "deep"}},
+							{"type": "boolean"},
+						},
+					},
+					"taskNotifySound": map[string]any{"type": "boolean"},
 					"autoTheme":          map[string]any{"type": "object"},
 					"prompts":            map[string]any{"type": "array"},
 					"sceneResolution":    map[string]any{"type": "string", "enum": []string{"low", "medium", "high", "native"}},
@@ -578,20 +583,6 @@ func (s *Server) handleToolsList() map[string]any {
 					"snapshot": map[string]any{"type": "object"},
 				},
 				"required": []string{"snapshot"},
-			},
-			"_meta": appOnlyMeta,
-		},
-		{
-			"name":        "studio_clone_theme",
-			"description": "Clone an existing built-in or user theme pack into user/themes/<newId>/ for hot-reloadable customization.",
-			"inputSchema": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"sourceId":   map[string]any{"type": "string"},
-					"targetId":   map[string]any{"type": "string"},
-					"targetName": map[string]any{"type": "string"},
-				},
-				"required": []string{"sourceId"},
 			},
 			"_meta": appOnlyMeta,
 		},
@@ -834,30 +825,6 @@ func (s *Server) handleToolsCall(params json.RawMessage) (any, *rpcError, func()
 			PreviewCSS:   snap.PreviewCSS,
 		}
 		return structuredToolResult(res, false, ""), nil, nil
-
-	case "studio_clone_theme":
-		var args struct {
-			SourceID   string `json:"sourceId"`
-			TargetID   string `json:"targetId"`
-			TargetName string `json:"targetName"`
-		}
-		if len(p.Arguments) == 0 || json.Unmarshal(p.Arguments, &args) != nil {
-			return structuredToolResult(map[string]any{"ok": false, "error": "无效的克隆参数"}, true, ""), nil, nil
-		}
-		cloned, err := api.CloneTheme(args.SourceID, args.TargetID, args.TargetName)
-		if err != nil {
-			return structuredToolResult(map[string]any{"ok": false, "error": err.Error()}, true, ""), nil, nil
-		}
-		return structuredToolResult(map[string]any{
-			"ok":         true,
-			"id":         cloned.ID,
-			"name":       cloned.Name,
-			"dir":        cloned.Dir,
-			"cursor":     cloned.Cursor,
-			"settings":   cloned.Settings,
-			"themeCss":   cloned.ThemeCSS,
-			"previewCss": cloned.PreviewCSS,
-		}, false, ""), nil, nil
 
 	case "studio_open_issue":
 		var args struct {

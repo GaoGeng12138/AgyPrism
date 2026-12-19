@@ -80,7 +80,7 @@ type SettingsPatch struct {
 	SceneQuality       *string                                  `json:"sceneQuality"`
 	ThemeSettings      map[string]*bundle.ThemeBackdropOverride `json:"themeSettings"`
 	Typography         *bundle.TypographyPatch                  `json:"typography"`
-	PrivacyMode        *bool                                    `json:"privacyMode"`
+	PrivacyMode        any                                      `json:"privacyMode"`
 	TaskNotifySound    *bool                                    `json:"taskNotifySound"`
 	AutoTheme          *bundle.AutoThemeConfig                  `json:"autoTheme"`
 	Prompts            *[]bundle.PromptTemplate                 `json:"prompts"`
@@ -126,7 +126,7 @@ type SettingsValues struct {
 	SceneQuality       string                                  `json:"sceneQuality"`
 	ThemeSettings      map[string]bundle.ThemeBackdropOverride `json:"themeSettings"`
 	Typography         bundle.TypographyConfig                 `json:"typography"`
-	PrivacyMode        bool                                    `json:"privacyMode"`
+	PrivacyMode        string                                  `json:"privacyMode"`
 	TaskNotifySound    bool                                    `json:"taskNotifySound"`
 	AutoTheme          bundle.AutoThemeConfig                  `json:"autoTheme"`
 	Prompts            []bundle.PromptTemplate                 `json:"prompts"`
@@ -706,9 +706,9 @@ func (a *API) buildSettingsViewWithPacks(get func(string) (any, bool), corrupt b
 		rawTypography = v
 	}
 	typography := bundle.ParseTypographyConfig(rawTypography)
-	privacyMode := false
+	privacyMode := bundle.DefaultPrivacyMode
 	if v, ok := get("privacyMode"); ok {
-		privacyMode = bundle.Truthy(v)
+		privacyMode = bundle.ResolvePrivacyMode(v)
 	}
 	taskNotifySound := true
 	if v, ok := get("taskNotifySound"); ok {
@@ -917,6 +917,16 @@ func (a *API) saveSettingsInternal(patch SettingsPatch, includePreview bool) (St
 		}
 		patch.Prompts = &validP
 	}
+	var normalizedPrivacyMode string
+	hasPrivacyMode := false
+	if patch.PrivacyMode != nil {
+		norm, ok := bundle.NormalizePrivacyMode(patch.PrivacyMode)
+		if !ok {
+			return StudioSnapshot{}, settingsValidationError{"无效的隐私脱敏模式（仅支持 off / light / deep）"}
+		}
+		normalizedPrivacyMode = norm
+		hasPrivacyMode = true
+	}
 
 	if patch.Theme != nil {
 		want := strings.TrimSpace(*patch.Theme)
@@ -998,8 +1008,8 @@ func (a *API) saveSettingsInternal(patch SettingsPatch, includePreview bool) (St
 	if patch.AutoUpdate != nil {
 		doc.Set("autoUpdate", *patch.AutoUpdate)
 	}
-	if patch.PrivacyMode != nil {
-		doc.Set("privacyMode", *patch.PrivacyMode)
+	if hasPrivacyMode {
+		doc.Set("privacyMode", normalizedPrivacyMode)
 	}
 	if patch.TaskNotifySound != nil {
 		doc.Set("taskNotifySound", *patch.TaskNotifySound)

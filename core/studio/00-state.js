@@ -187,7 +187,6 @@
     { key: 'i18n', feature: 'i18n', label: '中文界面' },
     { key: 'metrics', feature: 'metrics', label: '实时用量' },
     { key: 'skillHealth', feature: 'metrics', label: '环境与上下文体检' },
-    { key: 'outline', feature: '', label: '长对话提问大纲' },
     { key: 'promptPalette', feature: '', label: '快捷提示词胶囊' },
     { key: 'zoomShortcuts', feature: 'fixes', label: '快捷键缩放' },
     { key: 'customCss', feature: '', label: '自定义样式' },
