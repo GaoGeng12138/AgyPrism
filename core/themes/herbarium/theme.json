@@ -1,0 +1,64 @@
+{
+  "$schema": "../../../schemas/theme.schema.json",
+  "id": "herbarium",
+  "name": "苔原书室",
+  "subtitle": "墨绿书房 · 旧棉纸博物手账",
+  "sceneSubtitle": {
+    "light": "旧棉纸 · 晨窗铜版标本",
+    "dark": "墨绿书房 · 黄铜绿罩灯"
+  },
+  "stageFallback": {
+    "light": "linear-gradient(145deg, #EAE3D4 0%, #F5F0E4 52%, #E5DBC8 100%)",
+    "dark": "linear-gradient(145deg, #090E0C 0%, #111A16 52%, #0B100E 100%)"
+  },
+  "variants": [
+    {
+      "key": "lamp",
+      "label": "绿罩灯",
+      "mode": "dark",
+      "subtitle": "夜读 · 绿罩灯 · 装帧皮革与黄铜光池",
+      "stageFallback": "linear-gradient(145deg, #090E0C 0%, #121C17 52%, #0B110E 100%)"
+    },
+    {
+      "key": "fireside",
+      "label": "壁炉琥珀",
+      "mode": "dark",
+      "subtitle": "壁炉 · 琥珀 · 2600K 深夜暖调书房",
+      "stageFallback": "linear-gradient(145deg, #0E0A08 0%, #1D140E 52%, #110C09 100%)"
+    },
+    {
+      "key": "morning",
+      "label": "旧棉纸",
+      "mode": "light",
+      "subtitle": "旧棉纸 · 晨窗叶影与苔藓铜版标本",
+      "stageFallback": "linear-gradient(145deg, #EAE3D4 0%, #F5F0E4 52%, #E6DDC9 100%)"
+    },
+    {
+      "key": "parchment",
+      "label": "午后手账",
+      "mode": "light",
+      "subtitle": "手账 · 午后暖光与羊皮棉纸低蓝光",
+      "stageFallback": "linear-gradient(145deg, #E7DEC9 0%, #F2E9D7 52%, #E2D5BC 100%)"
+    }
+  ],
+  "description": "低蓝光复古博物书房主题：深色为松林墨绿装帧皮革、银行家绿罩台灯与黄铜烫金叶脉反光，浅色为手工莱尼纹棉纸、斜射暖窗婆娑叶影与铜版画鳞毛蕨及银杏标本；配二十一枚博物黄铜双色图标与植物矿物遥测仪表。",
+  "order": 6,
+  "version": "1.0.0",
+  "preview": {
+    "greetingSlot": {
+      "width": "5px",
+      "height": "5px",
+      "borderRadius": "1px",
+      "background": "var(--sk-accent)"
+    },
+    "composerSlot": {
+      "top": "0",
+      "left": "14%",
+      "right": "14%",
+      "height": "1.5px",
+      "borderRadius": "999px",
+      "background": "var(--sk-crest-bg)",
+      "opacity": "0.92"
+    }
+  }
+}

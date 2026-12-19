@@ -1,0 +1,128 @@
+/* 苔原书室 (Herbarium) — 复古黄铜光学高光丝、装帧细线与博物手账排版细节 */
+
+html[data-ag-theme="herbarium"] .surface-composer {
+  position: relative;
+  transition: box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease, background-color 0.3s ease;
+}
+
+/* 输入框顶缘标志性光学高光丝：深色为复古黄铜高光，浅色为温润棉纸装帧细线 */
+html[data-ag-theme="herbarium"][data-ag-theme-mode="dark"] .surface-composer::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(232, 200, 136, 0) 0%,
+    rgba(232, 200, 136, 0.62) 50%,
+    rgba(232, 200, 136, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+html[data-ag-theme="herbarium"][data-ag-theme-mode="light"] .surface-composer::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 14%;
+  right: 14%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(62, 92, 58, 0) 0%,
+    rgba(62, 92, 58, 0.38) 50%,
+    rgba(62, 92, 58, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 四种书室意境的聚焦微光 */
+html[data-ag-theme="herbarium"][data-ag-theme-variant="lamp"] .surface-composer:focus-within {
+  box-shadow: 0 14px 36px -12px rgba(200, 162, 90, 0.28);
+}
+
+html[data-ag-theme="herbarium"][data-ag-theme-variant="fireside"] .surface-composer:focus-within {
+  box-shadow: 0 14px 36px -12px rgba(217, 155, 78, 0.30);
+}
+
+html[data-ag-theme="herbarium"][data-ag-theme-variant="morning"] .surface-composer:focus-within {
+  box-shadow: 0 12px 30px -12px rgba(62, 92, 58, 0.22);
+}
+
+html[data-ag-theme="herbarium"][data-ag-theme-variant="parchment"] .surface-composer:focus-within {
+  box-shadow: 0 12px 30px -12px rgba(122, 78, 29, 0.22);
+}
+
+/* 专属 CTX 试管液柱与推理等级滑轨（植物矿物与黄铜色系） */
+html[data-ag-theme="herbarium"][data-ag-theme-variant="lamp"] {
+  --theme-vial-liquid-bg: linear-gradient(180deg, #eed296 0%, #c8a25a 52%, #4a6b54 100%);
+  --theme-vial-glow: rgba(200, 162, 90, 0.34);
+  --theme-effort-low-bg: linear-gradient(90deg, #3c5945 0%, #6cc496 50%, #3c5945 100%);
+  --theme-effort-medium-bg: linear-gradient(90deg, #4a6b54 0%, #c8a25a 56%, #eed296 86%, #4a6b54 100%);
+  --theme-effort-high-bg: linear-gradient(90deg, #4a6b54 0%, #c8a25a 42%, #e59a54 74%, #f5e2b8 92%, #4a6b54 100%);
+  --theme-effort-xhigh-bg: linear-gradient(90deg, #6cc496 0%, #c8a25a 36%, #e59a54 68%, #f7ead0 90%, #c8a25a 100%);
+}
+
+html[data-ag-theme="herbarium"][data-ag-theme-variant="fireside"] {
+  --theme-vial-liquid-bg: linear-gradient(180deg, #f5cf93 0%, #d99b4e 52%, #7a3e1d 100%);
+  --theme-vial-glow: rgba(217, 155, 78, 0.36);
+  --theme-effort-low-bg: linear-gradient(90deg, #7a4922 0%, #d99b4e 50%, #7a4922 100%);
+  --theme-effort-medium-bg: linear-gradient(90deg, #8c4b20 0%, #d99b4e 52%, #f3ca8e 84%, #8c4b20 100%);
+  --theme-effort-high-bg: linear-gradient(90deg, #7a3b1b 0%, #d99b4e 38%, #f09458 72%, #fae2bd 90%, #7a3b1b 100%);
+  --theme-effort-xhigh-bg: linear-gradient(90deg, #a85426 0%, #e4a85b 35%, #f5cf93 68%, #fff1d6 90%, #d99b4e 100%);
+}
+
+html[data-ag-theme="herbarium"][data-ag-theme-variant="morning"] {
+  --theme-vial-liquid-bg: linear-gradient(180deg, #7c9575 0%, #3e5c3a 56%, #253b23 100%);
+  --theme-vial-glow: rgba(62, 92, 58, 0.24);
+  --theme-effort-low-bg: linear-gradient(90deg, #7c9575 0%, #4b6b46 50%, #7c9575 100%);
+  --theme-effort-medium-bg: linear-gradient(90deg, #5d7b57 0%, #3e5c3a 52%, #8f5718 86%, #5d7b57 100%);
+  --theme-effort-high-bg: linear-gradient(90deg, #3e5c3a 0%, #2d6e5e 40%, #8f5718 76%, #b37328 92%, #3e5c3a 100%);
+  --theme-effort-xhigh-bg: linear-gradient(90deg, #2d6e5e 0%, #3e5c3a 36%, #8f5718 70%, #9a3d4b 92%, #3e5c3a 100%);
+}
+
+html[data-ag-theme="herbarium"][data-ag-theme-variant="parchment"] {
+  --theme-vial-liquid-bg: linear-gradient(180deg, #b88444 0%, #7a4e1d 54%, #4a633c 100%);
+  --theme-vial-glow: rgba(122, 78, 29, 0.24);
+  --theme-effort-low-bg: linear-gradient(90deg, #7b916b 0%, #4a633c 50%, #7b916b 100%);
+  --theme-effort-medium-bg: linear-gradient(90deg, #4a633c 0%, #8a4f14 55%, #b57b36 86%, #4a633c 100%);
+  --theme-effort-high-bg: linear-gradient(90deg, #4a633c 0%, #8a4f14 42%, #963b48 78%, #bd823e 92%, #4a633c 100%);
+  --theme-effort-xhigh-bg: linear-gradient(90deg, #3b5130 0%, #8a4f14 38%, #963b48 72%, #c98e46 92%, #4a633c 100%);
+}
+
+/* 博物手账 Markdown 排版细节 */
+@scope (html[data-ag-theme="herbarium"] [data-markdown-root], html[data-ag-theme="herbarium"] .prose, html[data-ag-theme="herbarium"] .markdown) to (.monaco-editor, .xterm, [role="dialog"]) {
+  :scope :is(h1, h2) {
+    line-height: 1.38;
+    border-bottom: none;
+    background-repeat: no-repeat;
+    background-position: left bottom;
+    background-size: 100% 1px;
+    background-image: linear-gradient(90deg, var(--ag-accent) 0%, var(--border) 48%, transparent 100%);
+  }
+
+  :scope h1 {
+    padding-bottom: 0.42em;
+    margin-bottom: 0.72em;
+  }
+
+  :scope h2 {
+    padding-bottom: 0.3em;
+    margin-top: 1.32em;
+    margin-bottom: 0.56em;
+  }
+
+  :scope blockquote {
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--ag-accent) 11%, transparent) 0%,
+      color-mix(in srgb, var(--ag-accent) 3%, transparent) 100%
+    );
+    border-radius: var(--ag-radius-card, 11px);
+    padding: 0.58em 1.05em;
+  }
+}
