@@ -496,14 +496,25 @@
       return changed;
     }
 
-    function syncAllBadges() {
+    let badgeRefreshRaf = 0;
+    function syncAllBadges(deferRefresh) {
       const mainPill = document.getElementById('ag-live-metrics-pill');
       if (mainPill) {
         syncSkillBadgeForPill(mainPill);
       }
-      if (typeof window.__ag_refresh_wait_ui === 'function') {
-        try { window.__ag_refresh_wait_ui(); } catch (e) {}
+      if (typeof window.__ag_refresh_wait_ui !== 'function') return;
+      if (deferRefresh) {
+        if (badgeRefreshRaf) return;
+        const schedule = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+        badgeRefreshRaf = schedule(() => {
+          badgeRefreshRaf = 0;
+          if (typeof window.__ag_refresh_wait_ui === 'function') {
+            try { window.__ag_refresh_wait_ui(); } catch (e) {}
+          }
+        });
+        return;
       }
+      try { window.__ag_refresh_wait_ui(); } catch (e) {}
     }
 
     function onDocClick(e) {
@@ -555,7 +566,8 @@
       const nextSig = overheadPct + '|' + warnings.map((w) => w.label + ':' + w.pct).join(',');
       if (ctxHealth.sig === nextSig) return;
       ctxHealth = { sig: nextSig, warnings, overheadPct, totalTokens: total };
-      syncAllBadges();
+      // __ag_set_ctx_health 在 paintPill 内部被调用，必须异步延迟刷新等待 UI，避免未挂载 pill 期间同步重入导致重复创建
+      syncAllBadges(true);
       const tt = tooltipEl();
       if (tt && isTooltipOpen(tt)) {
         if (!hasAlert() && !lastUndo) {
@@ -633,6 +645,13 @@
 
     window.__ag_cleanup_skill_health = function () {
       clearTimers();
+      if (badgeRefreshRaf) {
+        try {
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(badgeRefreshRaf);
+          else clearTimeout(badgeRefreshRaf);
+        } catch (e) {}
+        badgeRefreshRaf = 0;
+      }
       if (undoTimer) {
         clearTimeout(undoTimer);
         undoTimer = null;

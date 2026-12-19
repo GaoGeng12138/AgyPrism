@@ -338,16 +338,35 @@
         .catch(() => {});
     }
 
-    function getLive5hByFamily() {
+    const FIVE_HOUR_WINDOW_MAX_MS = 6 * 3600 * 1000;
+    const RESET_MATCH_TOLERANCE_MS = 10 * 60 * 1000;
+
+    // 区分 GetUserStatus 返回的有效配额窗口属于 5h 还是周额度：
+    // 当周额度比 5h 更紧张时，GetUserStatus 会返回周额度的剩余比例与 resetTime（如 4d15h），不可误写入 5h 窗口
+    function classifyLiveCadence(resetMs, ref5hMs, refWeeklyMs, now) {
+      if (!resetMs || resetMs <= now) return '5h';
+      if (resetMs - now > FIVE_HOUR_WINDOW_MAX_MS) return 'weekly';
+      if (refWeeklyMs > 0) {
+        const dW = Math.abs(resetMs - refWeeklyMs);
+        const d5 = ref5hMs > 0 ? Math.abs(resetMs - ref5hMs) : Infinity;
+        if (dW <= RESET_MATCH_TOLERANCE_MS && dW < d5) return 'weekly';
+      }
+      return '5h';
+    }
+
+    function getLiveByFamily(now) {
       const map = {};
       for (let i = 0; i < quotaList.length; i++) {
         const m = quotaList[i];
         if (!m || typeof m.remainingFraction !== 'number') continue;
         const fam = familyOfLabel(m.label || m.model);
         const resetMs = parseTimeMs(m.resetTime);
-        const pct = resetMs > 0 && resetMs <= Date.now() ? 100 : Math.max(0, Math.min(100, Math.round(m.remainingFraction * 100)));
-        if (!map[fam]) {
-          map[fam] = { pct, resetMs, label: m.label || m.model || fam };
+        const pct = resetMs > 0 && resetMs <= now ? 100 : Math.max(0, Math.min(100, Math.round(m.remainingFraction * 100)));
+        const slot = resetMs > now + FIVE_HOUR_WINDOW_MAX_MS ? 'weekly' : 'w5';
+        if (!map[fam]) map[fam] = { w5: null, weekly: null };
+        const cur = map[fam][slot];
+        if (!cur || pct < cur.pct) {
+          map[fam][slot] = { pct, resetMs, label: m.label || m.model || fam };
         }
       }
       return map;
@@ -392,19 +411,36 @@
     }
 
     function getQuotaFamilies() {
-      const live5h = getLive5hByFamily();
+      const now = Date.now();
+      const liveByFam = getLiveByFamily(now);
       const exhausted = readExhaustedOverride();
       let list;
       // 优先使用官方同源 summaryGroups（与「查看用量」100% 对齐）；
-      // GetUserStatus 对第三方模型（如 Claude）常返回占位 100% + 5h，因此仅当 live5h 更低时才用于保鲜，绝不反向覆盖更低额度
+      // GetUserStatus 返回的是当前有效瓶颈窗口（可能是 5h 也可能是周额度），且对第三方模型常返回占位 100%，
+      // 因此必须按 resetTime 识别窗口归属后再分别向更低值保鲜，防止周额度覆盖 5h 窗口或占位 100% 覆盖真实低额度
       if (summaryGroups.length) {
         list = summaryGroups.map((g) => {
-          const live = live5h[g.family];
-          let w5 = g.win5h;
-          if (!w5) {
-            w5 = live ? { pct: live.pct, resetMs: live.resetMs } : null;
-          } else if (live && live.pct < w5.pct) {
-            w5 = { pct: live.pct, resetMs: live.resetMs || w5.resetMs };
+          const live = liveByFam[g.family];
+          let w5 = g.win5h ? (g.win5h.resetMs > 0 && g.win5h.resetMs <= now ? { pct: 100, resetMs: 0 } : { pct: g.win5h.pct, resetMs: g.win5h.resetMs }) : null;
+          let ww = g.winWeekly ? (g.winWeekly.resetMs > 0 && g.winWeekly.resetMs <= now ? { pct: 100, resetMs: 0 } : { pct: g.winWeekly.pct, resetMs: g.winWeekly.resetMs }) : null;
+          const ref5hMs = w5 ? w5.resetMs : 0;
+          const refWeeklyMs = ww ? ww.resetMs : 0;
+          if (live) {
+            const candidates = [live.w5, live.weekly];
+            for (let ci = 0; ci < candidates.length; ci++) {
+              const cand = candidates[ci];
+              if (!cand) continue;
+              const cadence = classifyLiveCadence(cand.resetMs, ref5hMs, refWeeklyMs, now);
+              if (cadence === 'weekly') {
+                if (!ww || cand.pct < ww.pct) {
+                  ww = { pct: cand.pct, resetMs: cand.resetMs || (ww ? ww.resetMs : 0) };
+                }
+              } else {
+                if (!w5 || cand.pct < w5.pct) {
+                  w5 = { pct: cand.pct, resetMs: cand.resetMs || (w5 ? w5.resetMs : 0) };
+                }
+              }
+            }
           }
           return {
             id: g.id,
@@ -412,24 +448,27 @@
             family: g.family,
             pct5h: w5 ? w5.pct : null,
             reset5h: w5 ? w5.resetMs : 0,
-            pctWeekly: g.winWeekly ? g.winWeekly.pct : null,
-            resetWeekly: g.winWeekly ? g.winWeekly.resetMs : 0
+            pctWeekly: ww ? ww.pct : null,
+            resetWeekly: ww ? ww.resetMs : 0
           };
         });
       } else {
-        // 兜底：若尚无 summaryGroups，则按 live5h 分组
+        // 兜底：若尚无 summaryGroups，按 resetTime 区分 5h 与周额度分组
         const order = ['Gemini', 'Claude', 'Other'];
         list = order
-          .filter((k) => live5h[k])
-          .map((k) => ({
-            id: k,
-            name: k,
-            family: k,
-            pct5h: live5h[k].pct,
-            reset5h: live5h[k].resetMs,
-            pctWeekly: null,
-            resetWeekly: 0
-          }));
+          .filter((k) => liveByFam[k] && (liveByFam[k].w5 || liveByFam[k].weekly))
+          .map((k) => {
+            const item = liveByFam[k];
+            return {
+              id: k,
+              name: k,
+              family: k,
+              pct5h: item.w5 ? item.w5.pct : null,
+              reset5h: item.w5 ? item.w5.resetMs : 0,
+              pctWeekly: item.weekly ? item.weekly.pct : null,
+              resetWeekly: item.weekly ? item.weekly.resetMs : 0
+            };
+          });
       }
       if (exhausted) {
         for (let i = 0; i < list.length; i++) {
@@ -455,28 +494,39 @@
       const families = getQuotaFamilies();
       const matchedFam = families.find((f) => f.family === triggerFam) || families[0] || null;
 
-      // 同时检查 GetUserStatus 里对当前精确模型的实时 5h 分数（同样遵循只向更低值保鲜，防止占位 100% 覆盖真实低额度）
+      // 同时检查 GetUserStatus 里对当前精确模型的实时分数（按窗口归属分别向更低值保鲜，防止周额度覆盖 5h 窗口或占位 100% 覆盖低额度）
       const exactLive = triggerText ? matchQuota(triggerText) : null;
       let pct5h = matchedFam ? matchedFam.pct5h : null;
       let reset5h = matchedFam ? matchedFam.reset5h : 0;
+      let pctWeekly = matchedFam ? matchedFam.pctWeekly : null;
+      let resetWeekly = matchedFam ? matchedFam.resetWeekly : 0;
       let label = matchedFam ? matchedFam.name : triggerFam;
       if (exactLive && typeof exactLive.remainingFraction === 'number') {
+        const now = Date.now();
         const rms = parseTimeMs(exactLive.resetTime);
-        const exactPct = rms > 0 && rms <= Date.now() ? 100 : Math.max(0, Math.min(100, Math.round(exactLive.remainingFraction * 100)));
-        if (pct5h === null || exactPct < pct5h) {
-          pct5h = exactPct;
-          reset5h = rms || reset5h;
+        const exactPct = rms > 0 && rms <= now ? 100 : Math.max(0, Math.min(100, Math.round(exactLive.remainingFraction * 100)));
+        const cadence = classifyLiveCadence(rms, reset5h, resetWeekly, now);
+        if (cadence === 'weekly') {
+          if (pctWeekly === null || exactPct < pctWeekly) {
+            pctWeekly = exactPct;
+            resetWeekly = rms || resetWeekly;
+          }
+        } else {
+          if (pct5h === null || exactPct < pct5h) {
+            pct5h = exactPct;
+            reset5h = rms || reset5h;
+          }
         }
         label = exactLive.label || label;
       }
-      if (pct5h === null && (!matchedFam || matchedFam.pctWeekly === null)) return null;
+      if (pct5h === null && pctWeekly === null) return null;
       return {
         family: matchedFam ? matchedFam.family : triggerFam,
         label,
         pct5h,
         reset5h,
-        pctWeekly: matchedFam ? matchedFam.pctWeekly : null,
-        resetWeekly: matchedFam ? matchedFam.resetWeekly : 0
+        pctWeekly,
+        resetWeekly
       };
     }
 
