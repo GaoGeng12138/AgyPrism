@@ -1536,6 +1536,10 @@
     dom.notifySoundSw = soundRow.sw;
     secWb.appendChild(soundRow.row);
 
+    const sendFxRow = makeToggleRow('ag-st-send-effect-sw', '消息发送与输入岛主题光效', 'Enter 发送时的主题光纹微粒，以及输入岛上下边缘跟随鼠标滑移的主题流光');
+    dom.sendEffectSw = sendFxRow.sw;
+    secWb.appendChild(sendFxRow.row);
+
     const schedRow = makeToggleRow('ag-st-autotheme-sw', '按昼夜时段自动切主题', '白天与夜晚自动切换不同内置或外置主题包');
     dom.autoThemeSw = schedRow.sw;
     secWb.appendChild(schedRow.row);

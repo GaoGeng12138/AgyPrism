@@ -585,6 +585,13 @@
         saveSettingsPatch({ taskNotifySound: !soundSw.classList.contains('is-on') });
       });
     }
+    const sendFxSw = dom.sendEffectSw || byId('ag-st-send-effect-sw');
+    if (sendFxSw) {
+      sendFxSw.addEventListener('click', () => {
+        if (!st.settingsLoaded || sendFxSw.disabled) return;
+        saveSettingsPatch({ sendEffect: !sendFxSw.classList.contains('is-on') });
+      });
+    }
 
     function collectAutoThemePatch(overrideEnabled) {
       const atSw = dom.autoThemeSw || byId('ag-st-autotheme-sw');

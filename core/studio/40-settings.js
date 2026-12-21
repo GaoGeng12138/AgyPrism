@@ -1203,6 +1203,13 @@
       soundSw.classList.toggle('is-on', on);
       soundSw.setAttribute('aria-checked', on ? 'true' : 'false');
     }
+    const sendFxSw = dom.sendEffectSw || byId('ag-st-send-effect-sw');
+    if (sendFxSw) {
+      const on = cfg.sendEffect !== false;
+      sendFxSw.disabled = disabled;
+      sendFxSw.classList.toggle('is-on', on);
+      sendFxSw.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
 
     const at = (cfg.autoTheme && typeof cfg.autoTheme === 'object') ? cfg.autoTheme : {};
     const atSw = dom.autoThemeSw || byId('ag-st-autotheme-sw');
