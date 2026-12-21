@@ -187,9 +187,9 @@ python dev.py check
 python dev.py ci
 python dev.py package --no-sign
 
-# 构建二进制并安装本地构建（Windows 请输出 ./agyprism.exe）
-go build -o ./agyprism ./cmd/agyprism
-./agyprism install
+# Windows 构建二进制并安装本地构建（Windows 请输出 ./agyprism.exe）
+go build -o ./agyprism.exe ./cmd/agyprism
+./agyprism.exe install
 ```
 
 分支治理与自动发版（详见 [CONTRIBUTING.md](CONTRIBUTING.md)）：
