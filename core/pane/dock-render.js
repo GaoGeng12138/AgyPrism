@@ -501,6 +501,33 @@
       : '';
   }
 
+  function tmCtxSlimDoctorHtml(tips, health) {
+    const list = Array.isArray(tips) ? tips.filter((t) => t && t.title) : [];
+    const missDetail = health && health.cacheMissDetail ? String(health.cacheMissDetail) : '';
+    if (list.length === 0 && !missDetail) return '';
+    let html = '<div class="ag-dk-slim">';
+    html += '<div class="ag-dk-slim-hd">上下文瘦身诊断</div>';
+    if (missDetail) {
+      html +=
+        '<div class="ag-dk-slim-item is-cache"><span class="ag-dk-slim-tag">缓存归因</span>' +
+        '<span class="ag-dk-slim-txt">' +
+        tmEsc(missDetail) +
+        '</span></div>';
+    }
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      html +=
+        '<div class="ag-dk-slim-item" data-kind="' +
+        tmEsc(it.kind || 'tip') +
+        '"><span class="ag-dk-slim-tag">' +
+        tmEsc(it.title) +
+        '</span><span class="ag-dk-slim-txt">' +
+        tmEsc(it.detail || '') +
+        '</span></div>';
+    }
+    return html + '</div>';
+  }
+
   function renderDockCtxSectionInner(view, ctxExpanded) {
     const v = view || {};
     const ctx = v.ctx || {};
@@ -546,7 +573,8 @@
       marks +
       '</div>' +
       ctxNoteHtml +
-      tmCtxBreakdownList(breakdown, breakdownTotal, tmNum(ctx.used), limit, expanded)
+      tmCtxBreakdownList(breakdown, breakdownTotal, tmNum(ctx.used), limit, expanded) +
+      tmCtxSlimDoctorHtml(ctx.slimTips, v.health)
     );
   }
 

@@ -421,7 +421,7 @@
       '<div class="ag-dk-alert ag-tt-wait-note" id="ag-dock-alert"></div>' +
       '</div>' +
       '<div class="ag-dk-body" id="ag-dock-body"></div>' +
-      '<div class="ag-dk-ledger" id="ag-dock-ledger" hidden></div>';
+      '<div class="ag-dk-ledger" id="ag-dock-ledger" hidden style="display:none"></div>';
     document.body.appendChild(dock);
 
     const tabsEl = byId('ag-dock-tabs');
@@ -502,14 +502,18 @@
     const ledger = byId('ag-dock-ledger');
     if (st.activeTab === 'ledger') {
       hideHover(true);
-      if (header) header.hidden = true;
-      if (body) body.hidden = true;
-      if (ledger) ledger.hidden = false;
+      if (header) { header.hidden = true; header.style.display = 'none'; }
+      if (body) { body.hidden = true; body.style.display = 'none'; }
+      if (ledger) { ledger.hidden = false; ledger.style.display = ''; }
       loadLedgerView(false);
     } else {
-      if (ledger) ledger.hidden = true;
-      if (body) body.hidden = false;
-      if (header && st.snap && st.snap.noteHtml) header.hidden = false;
+      if (ledger) { ledger.hidden = true; ledger.style.display = 'none'; }
+      if (body) { body.hidden = false; body.style.display = ''; }
+      if (header) {
+        const showHeader = Boolean(st.snap && st.snap.noteHtml);
+        header.hidden = !showHeader;
+        header.style.display = showHeader ? '' : 'none';
+      }
     }
   }
 
@@ -562,6 +566,7 @@
     const daily = Array.isArray(d.daily) ? d.daily : [];
     const models = Array.isArray(d.models) ? d.models : [];
     const tools = Array.isArray(d.tools) ? d.tools : [];
+    const skills = Array.isArray(d.skills) ? d.skills : [];
 
     html +=
       '<div class="ag-lg-kpis">' +
@@ -617,7 +622,30 @@
       html += '</div></div>';
     }
 
-    if (!s.calls && daily.length === 0) {
+    if (skills.length > 0 || s.calls > 0) {
+      const totalSkillUses = Number(s.skillUses) || skills.reduce((sum, r) => sum + (Number(r.uses) || 0), 0);
+      html += '<div class="ag-lg-card"><div class="ag-lg-sec-hd"><span>Skills 使用排行</span><span>' + (totalSkillUses > 0 ? '共 ' + totalSkillUses + ' 次' : '0 次') + '</span></div>';
+      if (skills.length > 0) {
+        const maxS = skills.reduce((m, r) => Math.max(m, Number(r.uses) || 0), 1);
+        html += '<div class="ag-lg-list">';
+        for (let i = 0; i < Math.min(8, skills.length); i++) {
+          const r = skills[i];
+          const uses = Number(r.uses) || 0;
+          const pct = Math.max(4, Math.round((uses / maxS) * 100));
+          html +=
+            '<div class="ag-lg-row">' +
+            '<div class="ag-lg-row-top"><span class="ag-lg-name" title="' + escLedger(r.name || '') + '"><span class="ag-lg-tag is-skill">SKILL</span>' + escLedger(r.name || '') + '</span><span class="ag-lg-val">' + uses + ' 次</span></div>' +
+            '<div class="ag-lg-track"><div class="ag-lg-fill is-skill" style="width:' + pct + '%"></div></div>' +
+            '</div>';
+        }
+        html += '</div>';
+      } else {
+        html += '<div class="ag-lg-sub-empty">暂无 Skills 调用记录，触发任意 Skill 后自动统计</div>';
+      }
+      html += '</div>';
+    }
+
+    if (!s.calls && daily.length === 0 && skills.length === 0) {
       html += '<div class="ag-lg-empty">暂无跨会话统计记录，开始对话后会自动汇总。</div>';
     }
     el.innerHTML = html;
