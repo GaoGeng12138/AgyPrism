@@ -679,7 +679,32 @@
     masterRow.appendChild(masterCtrl);
     secMaster.appendChild(masterRow);
 
-    // Row 2: 是否自动重启（默认关闭）
+    // Row 2: 进入 Antigravity 开场动画
+    const introRow = createEl('div', 'ag-st-row');
+    introRow.id = 'ag-st-intro-animation-row';
+    const introInfo = createEl('div', 'ag-st-row-info');
+    const introLabel = createEl('div', 'ag-st-row-label');
+    introLabel.appendChild(createEl('span', '', '开场动画'));
+    introLabel.appendChild(
+      buildHintControl({
+        btnId: 'ag-st-intro-animation-hint-btn',
+        tipId: 'ag-st-intro-animation-hint-tip',
+        ariaLabel: '开场动画说明',
+        text: '首次进入 Antigravity 窗口时播放主题配对棱镜粒子汇聚与光圈揭幕动效，点击或按 Esc 可随时跳过；按 Alt+K 可随时重播。',
+        row: introRow,
+        sec: secMaster
+      })
+    );
+    introInfo.appendChild(introLabel);
+    const introCtrl = createEl('div', 'ag-st-row-ctrl');
+    const introSw = createSwitch('开场动画', 'ag-st-intro-animation-sw', '');
+    dom.introAnimationSw = introSw;
+    introCtrl.appendChild(introSw);
+    introRow.appendChild(introInfo);
+    introRow.appendChild(introCtrl);
+    secMaster.appendChild(introRow);
+
+    // Row 3: 是否自动重启（默认关闭）
     const autoRelaunchRow = createEl('div', 'ag-st-row');
     autoRelaunchRow.id = 'ag-st-autorelaunch-row';
     const autoRelaunchInfo = createEl('div', 'ag-st-row-info');
@@ -1264,14 +1289,14 @@
     qualityRow.appendChild(qualityInfo);
     qualityRow.appendChild(qualityCtrl);
     secDisplay.appendChild(qualityRow);
-    setGrid.appendChild(secDisplay);
 
-    // Section: 功能
+    // Section: 功能（横向网格矩阵，避免高瘦单列留白）
     const secMods = createEl('section', 'ag-st-sec ag-st-sec-modules');
     secMods.appendChild(createEl('h2', 'ag-st-sec-title', '功能'));
+    const modGrid = createEl('div', 'ag-st-mod-grid');
     for (let i = 0; i < MODULE_ITEMS.length; i++) {
       const m = MODULE_ITEMS[i];
-      const row = createEl('div', 'ag-st-row');
+      const row = createEl('div', 'ag-st-row ag-st-mod-item');
       const info = createEl('div', 'ag-st-row-info');
       const lbl = createEl('div', 'ag-st-row-label');
       lbl.appendChild(createEl('span', '', m.label));
@@ -1284,7 +1309,7 @@
             text: m.hint,
             row,
             sec: secMods,
-            up: i >= MODULE_ITEMS.length - 2
+            up: true
           })
         );
       }
@@ -1299,9 +1324,11 @@
 
       row.appendChild(info);
       row.appendChild(ctrl);
-      secMods.appendChild(row);
+      modGrid.appendChild(row);
     }
+    secMods.appendChild(modGrid);
     setGrid.appendChild(secMods);
+    setGrid.appendChild(secDisplay);
 
     // Section: 系统
     const secSys = createEl('section', 'ag-st-sec ag-st-sec-system');
@@ -1376,40 +1403,6 @@
     verRow.appendChild(prog);
     secSys.appendChild(verRow);
 
-    // 问题反馈 (GitHub Issues) 挂载行：支持查看列表与预填环境信息一键提 Issue
-    const issueRow = createEl('div', 'ag-st-row');
-    issueRow.id = 'ag-st-issue-row';
-    const issueInfo = createEl('div', 'ag-st-row-info');
-    const issueLabel = createEl('div', 'ag-st-row-label');
-    issueLabel.appendChild(createEl('span', '', '问题反馈'));
-    issueLabel.appendChild(
-      buildHintControl({
-        btnId: 'ag-st-issue-hint-btn',
-        tipId: 'ag-st-issue-hint-tip',
-        ariaLabel: '问题反馈说明',
-        text: '前往 GitHub Issues 报告 Bug 或提交需求建议，系统会自动附带当前插件版本、操作系统与主题诊断信息。',
-        row: issueRow,
-        sec: secSys,
-        up: true
-      })
-    );
-    const issueNote = createEl('div', 'ag-st-inline-note', '遇到问题或有新功能想法？欢迎提交 GitHub Issue');
-    issueInfo.appendChild(issueLabel);
-    issueInfo.appendChild(issueNote);
-
-    const issueCtrl = createEl('div', 'ag-st-row-ctrl');
-    const issueListBtn = createEl('button', 'ag-st-text-btn', '查看 Issues');
-    issueListBtn.id = 'ag-st-issue-list-btn';
-    issueListBtn.type = 'button';
-    const issueNewBtn = createEl('button', 'ag-st-btn', '提交问题');
-    issueNewBtn.id = 'ag-st-issue-new-btn';
-    issueNewBtn.type = 'button';
-    issueCtrl.appendChild(issueListBtn);
-    issueCtrl.appendChild(issueNewBtn);
-    issueRow.appendChild(issueInfo);
-    issueRow.appendChild(issueCtrl);
-    secSys.appendChild(issueRow);
-
     const docRow = createEl('div', 'ag-st-row');
     const docInfo = createEl('div', 'ag-st-row-info');
     const docLabel = createEl('div', 'ag-st-row-label');
@@ -1476,10 +1469,60 @@
     snapRow.appendChild(snapCtrl);
     secSys.appendChild(snapRow);
 
+    // 问题反馈 (GitHub Issues) 挂载行：置于系统与反馈底部，支持查看列表与预填环境信息一键提 Issue
+    const issueRow = createEl('div', 'ag-st-row');
+    issueRow.id = 'ag-st-issue-row';
+    const issueInfo = createEl('div', 'ag-st-row-info');
+    const issueLabel = createEl('div', 'ag-st-row-label');
+    issueLabel.appendChild(createEl('span', '', '问题反馈'));
+    issueLabel.appendChild(
+      buildHintControl({
+        btnId: 'ag-st-issue-hint-btn',
+        tipId: 'ag-st-issue-hint-tip',
+        ariaLabel: '问题反馈说明',
+        text: '前往 GitHub Issues 报告 Bug 或提交需求建议，系统会自动附带当前插件版本、操作系统与主题诊断信息。',
+        row: issueRow,
+        sec: secSys,
+        up: true
+      })
+    );
+    const issueNote = createEl('div', 'ag-st-inline-note', '遇到问题或有新功能想法？欢迎提交 GitHub Issue');
+    issueInfo.appendChild(issueLabel);
+    issueInfo.appendChild(issueNote);
+
+    const issueCtrl = createEl('div', 'ag-st-row-ctrl');
+    const issueListBtn = createEl('button', 'ag-st-text-btn', '查看 Issues');
+    issueListBtn.id = 'ag-st-issue-list-btn';
+    issueListBtn.type = 'button';
+    const issueNewBtn = createEl('button', 'ag-st-btn', '提交问题');
+    issueNewBtn.id = 'ag-st-issue-new-btn';
+    issueNewBtn.type = 'button';
+    issueCtrl.appendChild(issueListBtn);
+    issueCtrl.appendChild(issueNewBtn);
+    issueRow.appendChild(issueInfo);
+    issueRow.appendChild(issueCtrl);
+    secSys.appendChild(issueRow);
+
+    // 独立通栏卡片：本地会话缓存体检与回收站清理（按需扫描，平时零常驻开销）
+    const secCache = createEl('section', 'ag-st-sec ag-st-sec-cache');
+    secCache.id = 'ag-st-brain-cache-box';
+    secCache.innerHTML =
+      '<div class="ag-st-sec-head ag-st-cache-head">' +
+      '<div class="ag-st-cache-title-group">' +
+      '<h2 class="ag-st-sec-title">本地会话缓存体检（brain/）</h2>' +
+      '<div class="ag-st-inline-note" id="ag-st-cache-note">按需扫描临时脚本、上传附件与浏览器截图；默认移入回收站并保护 24h 内活跃会话</div>' +
+      '</div>' +
+      '<div class="ag-st-row-ctrl">' +
+      '<button type="button" id="ag-st-cache-open-btn" class="ag-st-btn">打开目录</button>' +
+      '<button type="button" id="ag-st-cache-scan-btn" class="ag-st-btn">扫描缓存</button>' +
+      '</div>' +
+      '</div>' +
+      '<div class="ag-st-cache-body" id="ag-st-cache-body" hidden></div>';
+
     // 工作台增强与自动切主题卡片
-    const secWb = createEl('section', 'ag-st-card-sec');
+    const secWb = createEl('section', 'ag-st-sec ag-st-sec-workbench');
     secWb.id = 'ag-st-workbench-sec';
-    secWb.appendChild(createEl('h3', 'ag-st-sec-title', '工作台增强与自动切主题'));
+    secWb.appendChild(createEl('h2', 'ag-st-sec-title', '工作台增强与自动切主题'));
 
     function makeToggleRow(id, label, note) {
       const row = createEl('div', 'ag-st-row');
@@ -1536,13 +1579,26 @@
     dom.notifySoundSw = soundRow.sw;
     secWb.appendChild(soundRow.row);
 
+    const desktopNotifyRow = makeToggleRow('ag-st-notify-desktop-sw', '长任务跨桌面系统通知', '切屏或最小化时通过系统原生通知提醒任务完成、等待审批与异常中断');
+    dom.notifyDesktopSw = desktopNotifyRow.sw;
+    secWb.appendChild(desktopNotifyRow.row);
+
     const sendFxRow = makeToggleRow('ag-st-send-effect-sw', '消息发送与输入岛主题光效', 'Enter 发送时的主题光纹微粒，以及输入岛上下边缘跟随鼠标滑移的主题流光');
     dom.sendEffectSw = sendFxRow.sw;
     secWb.appendChild(sendFxRow.row);
 
-    const schedRow = makeToggleRow('ag-st-autotheme-sw', '按昼夜时段自动切主题', '白天与夜晚自动切换不同内置或外置主题包');
+    const powerRow = makeToggleRow('ag-st-adaptive-power-sw', '离电 / 低帧自适应省电', '笔记本离电时自动降频，低电量（≤25%）或连续掉帧时自动定格/降档省电');
+    dom.adaptivePowerSw = powerRow.sw;
+    secWb.appendChild(powerRow.row);
+
+    const schedRow = makeToggleRow('ag-st-autotheme-sw', '三段式昼夜节律自动切主题', '按白天 / 夜晚 / 深夜护眼三段时段自动切换主题（快捷键 Alt+K 可呼出全局命令面板）');
     dom.autoThemeSw = schedRow.sw;
     secWb.appendChild(schedRow.row);
+
+    const atPanel = createEl('div', 'ag-st-at-panel');
+    atPanel.id = 'ag-st-autotheme-panel';
+    atPanel.hidden = true;
+    dom.autoThemePanel = atPanel;
 
     const schedGrid = createEl('div', 'ag-st-at-grid');
     schedGrid.id = 'ag-st-autotheme-grid';
@@ -1550,8 +1606,10 @@
       '<label class="ag-st-at-field"><span>白天主题</span><select id="ag-st-at-day-theme" class="ag-st-input"></select></label>' +
       '<label class="ag-st-at-field"><span>白天起始(时)</span><input id="ag-st-at-day-hour" class="ag-st-input" type="number" min="0" max="23" value="7" /></label>' +
       '<label class="ag-st-at-field"><span>夜晚主题</span><select id="ag-st-at-night-theme" class="ag-st-input"></select></label>' +
-      '<label class="ag-st-at-field"><span>夜晚起始(时)</span><input id="ag-st-at-night-hour" class="ag-st-input" type="number" min="0" max="23" value="19" /></label>';
-    secWb.appendChild(schedGrid);
+      '<label class="ag-st-at-field"><span>夜晚起始(时)</span><input id="ag-st-at-night-hour" class="ag-st-input" type="number" min="0" max="23" value="19" /></label>' +
+      '<label class="ag-st-at-field"><span>深夜护眼主题</span><select id="ag-st-at-late-theme" class="ag-st-input"></select></label>' +
+      '<label class="ag-st-at-field"><span>深夜起始(时)</span><input id="ag-st-at-late-hour" class="ag-st-input" type="number" min="0" max="23" value="23" /></label>';
+    atPanel.appendChild(schedGrid);
 
     const wsWrap = createEl('div', 'ag-st-at-ws');
     wsWrap.innerHTML =
@@ -1559,12 +1617,13 @@
       '<div class="ag-st-inline-note">每行一条，格式：关键词=主题ID（例如 my-app=主题ID）</div>' +
       '<textarea id="ag-st-at-ws-rules" class="ag-st-textarea" rows="2" placeholder="例如：\nfrontend=theme-a\nbackend=theme-b"></textarea>' +
       '<div class="ag-st-at-actions"><button type="button" id="ag-st-at-save-btn" class="ag-st-btn">保存自动切主题规则</button></div>';
-    secWb.appendChild(wsWrap);
+    atPanel.appendChild(wsWrap);
+    secWb.appendChild(atPanel);
 
     // 快捷提示词模板卡片
-    const secPrompts = createEl('section', 'ag-st-card-sec');
+    const secPrompts = createEl('section', 'ag-st-sec ag-st-sec-prompts');
     secPrompts.id = 'ag-st-prompts-sec';
-    secPrompts.appendChild(createEl('h3', 'ag-st-sec-title', '快捷提示词模板（输入框 ;; 或 Alt+/ 呼出）'));
+    secPrompts.appendChild(createEl('h2', 'ag-st-sec-title', '快捷提示词模板（输入框 ;; 或 Alt+/ 呼出）'));
     const promptListEl = createEl('div', 'ag-st-pp-list');
     promptListEl.id = 'ag-st-prompts-list';
     secPrompts.appendChild(promptListEl);
@@ -1579,9 +1638,10 @@
       '<div class="ag-st-at-actions"><button type="button" id="ag-st-pp-add-btn" class="ag-st-btn">添加快捷提示词</button></div>';
     secPrompts.appendChild(promptForm);
 
+    setGrid.appendChild(secSys);
+    setGrid.appendChild(secCache);
     setGrid.appendChild(secWb);
     setGrid.appendChild(secPrompts);
-    setGrid.appendChild(secSys);
     settingsPanel.appendChild(setGrid);
 
     main.appendChild(galleryPanel);

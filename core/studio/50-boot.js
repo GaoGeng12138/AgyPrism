@@ -585,11 +585,32 @@
         saveSettingsPatch({ taskNotifySound: !soundSw.classList.contains('is-on') });
       });
     }
+    const desktopNotifySw = dom.notifyDesktopSw || byId('ag-st-notify-desktop-sw');
+    if (desktopNotifySw) {
+      desktopNotifySw.addEventListener('click', () => {
+        if (!st.settingsLoaded || desktopNotifySw.disabled) return;
+        saveSettingsPatch({ taskNotifyDesktop: !desktopNotifySw.classList.contains('is-on') });
+      });
+    }
     const sendFxSw = dom.sendEffectSw || byId('ag-st-send-effect-sw');
     if (sendFxSw) {
       sendFxSw.addEventListener('click', () => {
         if (!st.settingsLoaded || sendFxSw.disabled) return;
         saveSettingsPatch({ sendEffect: !sendFxSw.classList.contains('is-on') });
+      });
+    }
+    const introSw = dom.introAnimationSw || byId('ag-st-intro-animation-sw');
+    if (introSw) {
+      introSw.addEventListener('click', () => {
+        if (!st.settingsLoaded || introSw.disabled) return;
+        saveSettingsPatch({ introAnimation: !introSw.classList.contains('is-on') });
+      });
+    }
+    const powerSw = dom.adaptivePowerSw || byId('ag-st-adaptive-power-sw');
+    if (powerSw) {
+      powerSw.addEventListener('click', () => {
+        if (!st.settingsLoaded || powerSw.disabled) return;
+        saveSettingsPatch({ adaptivePower: !powerSw.classList.contains('is-on') });
       });
     }
 
@@ -599,8 +620,10 @@
         typeof overrideEnabled === 'boolean' ? overrideEnabled : Boolean(atSw && atSw.classList.contains('is-on'));
       const dayTheme = (byId('ag-st-at-day-theme') && byId('ag-st-at-day-theme').value) || '';
       const nightTheme = (byId('ag-st-at-night-theme') && byId('ag-st-at-night-theme').value) || '';
+      const lateNightTheme = (byId('ag-st-at-late-theme') && byId('ag-st-at-late-theme').value) || '';
       const dayStartHour = Math.max(0, Math.min(23, parseInt((byId('ag-st-at-day-hour') && byId('ag-st-at-day-hour').value) || '7', 10) || 0));
       const nightStartHour = Math.max(0, Math.min(23, parseInt((byId('ag-st-at-night-hour') && byId('ag-st-at-night-hour').value) || '19', 10) || 0));
+      const lateNightStartHour = Math.max(0, Math.min(23, parseInt((byId('ag-st-at-late-hour') && byId('ag-st-at-late-hour').value) || '23', 10) || 0));
       const rawRules = String((byId('ag-st-at-ws-rules') && byId('ag-st-at-ws-rules').value) || '');
       const workspaceRules = [];
       rawRules.split(/\r?\n/).forEach((line) => {
@@ -612,14 +635,17 @@
           if (match && theme) workspaceRules.push({ match, theme });
         }
       });
-      return { scheduleEnabled, dayTheme, nightTheme, dayStartHour, nightStartHour, workspaceRules };
+      return { scheduleEnabled, dayTheme, nightTheme, lateNightTheme, dayStartHour, nightStartHour, lateNightStartHour, workspaceRules };
     }
 
     const atSw = dom.autoThemeSw || byId('ag-st-autotheme-sw');
     if (atSw) {
       atSw.addEventListener('click', () => {
         if (!st.settingsLoaded || atSw.disabled) return;
-        saveSettingsPatch({ autoTheme: collectAutoThemePatch(!atSw.classList.contains('is-on')) });
+        const nextOn = !atSw.classList.contains('is-on');
+        const atPanel = dom.autoThemePanel || byId('ag-st-autotheme-panel');
+        if (atPanel) atPanel.hidden = !nextOn;
+        saveSettingsPatch({ autoTheme: collectAutoThemePatch(nextOn) });
       });
     }
     const atSaveBtn = byId('ag-st-at-save-btn');
@@ -729,6 +755,152 @@
           }
         };
         reader.readAsText(file);
+      });
+    }
+
+    // 本地会话缓存体检（按需扫描 + 安全移入回收站）
+    const cacheScanBtn = byId('ag-st-cache-scan-btn');
+    const cacheOpenBtn = byId('ag-st-cache-open-btn');
+    const cacheBodyEl = byId('ag-st-cache-body');
+    const cacheNoteEl = byId('ag-st-cache-note');
+    let cacheBusy = false;
+
+    function fmtCacheBytes(b) {
+      const n = Number(b) || 0;
+      if (n <= 0) return '0 B';
+      if (n < 1024) return n + ' B';
+      if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+      if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+      return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    }
+
+    function escCache(raw) {
+      return String(raw == null ? '' : raw)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderBrainCacheReport(rep) {
+      if (!cacheBodyEl || !rep) return;
+      cacheBodyEl.hidden = false;
+      if (cacheNoteEl) {
+        cacheNoteEl.textContent =
+          '共 ' + (rep.sessionCount || 0) + ' 个会话（' + (rep.activeProtectedCount || 0) + ' 个 24h 内活跃已保护）· 移入回收站可随时找回';
+      }
+      const sessions = Array.isArray(rep.topSessions) ? rep.topSessions : [];
+      let html =
+        '<div class="ag-st-cache-kpis">' +
+        '<div class="ag-st-cache-kpi"><span>总占用</span><b>' + fmtCacheBytes(rep.totalBytes) + '</b></div>' +
+        '<div class="ag-st-cache-kpi"><span>临时脚本 scratch</span><b>' + fmtCacheBytes(rep.scratchBytes) + '</b></div>' +
+        '<div class="ag-st-cache-kpi"><span>上传附件</span><b>' + fmtCacheBytes(rep.uploadsBytes) + '</b></div>' +
+        '<div class="ag-st-cache-kpi"><span>浏览器截图</span><b>' + fmtCacheBytes(rep.recordingsBytes) + '</b></div>' +
+        '</div>' +
+        '<div class="ag-st-cache-acts">' +
+        '<button type="button" class="ag-st-btn" data-cache-clean="scratch"' + (rep.cleanableScratchBytes > 0 ? '' : ' disabled') + '>清理临时脚本 (' + fmtCacheBytes(rep.cleanableScratchBytes) + ')</button>' +
+        '<button type="button" class="ag-st-btn" data-cache-clean="uploads"' + (rep.cleanableUploadsBytes > 0 ? '' : ' disabled') + '>清理上传附件 (' + fmtCacheBytes(rep.cleanableUploadsBytes) + ')</button>' +
+        '<button type="button" class="ag-st-btn" data-cache-clean="recordings"' + (rep.cleanableRecordingsBytes > 0 ? '' : ' disabled') + '>清理浏览器截图 (' + fmtCacheBytes(rep.cleanableRecordingsBytes) + ')</button>' +
+        '<button type="button" class="ag-st-btn" data-cache-clean="inactive"' + (rep.inactiveCount > 0 ? '' : ' disabled') + '>清理 ' + (rep.inactiveDays || 7) + ' 天前旧会话 (' + (rep.inactiveCount || 0) + '个 · ' + fmtCacheBytes(rep.inactiveBytes) + ')</button>' +
+        '</div>';
+
+      if (sessions.length > 0) {
+        html += '<div class="ag-st-cache-list">';
+        for (let i = 0; i < sessions.length; i++) {
+          const s = sessions[i];
+          const shortId = String(s.id || '').length > 18 ? String(s.id).slice(0, 8) + '…' + String(s.id).slice(-6) : String(s.id || '');
+          const sub =
+            '脚本 ' + fmtCacheBytes(s.scratchBytes) +
+            ' · 附件 ' + fmtCacheBytes(s.uploadsBytes) +
+            (s.modifiedAt ? ' · ' + escCache(s.modifiedAt) : '');
+          const badge = s.active ? '<span class="ag-st-cache-tag is-active">24h 活跃保护</span>' : '';
+          const delBtn = s.active
+            ? ''
+            : '<button type="button" class="ag-st-btn ag-st-cache-mini" data-cache-del-sid="' + escCache(s.id) + '">移入回收站</button>';
+          html +=
+            '<div class="ag-st-cache-item">' +
+            '<div class="ag-st-cache-meta">' +
+            '<div class="ag-st-cache-top"><code title="' + escCache(s.id) + '">' + escCache(shortId) + '</code>' + badge + '<b>' + fmtCacheBytes(s.totalBytes) + '</b></div>' +
+            '<div class="ag-st-cache-sub">' + sub + '</div>' +
+            '</div>' +
+            '<div class="ag-st-cache-item-acts">' +
+            '<button type="button" class="ag-st-btn ag-st-cache-mini" data-cache-open-sid="' + escCache(s.id) + '">打开</button>' +
+            delBtn +
+            '</div>' +
+            '</div>';
+        }
+        html += '</div>';
+      } else {
+        html += '<div class="ag-st-inline-note">当前未发现本地会话缓存目录。</div>';
+      }
+      cacheBodyEl.innerHTML = html;
+    }
+
+    function runBrainCacheScan() {
+      if (cacheBusy || !cacheScanBtn) return;
+      cacheBusy = true;
+      cacheScanBtn.disabled = true;
+      cacheScanBtn.textContent = '扫描中…';
+      callBackend('studio_scan_brain_cache', { inactiveDays: 7 })
+        .then((res) => {
+          const rep = res && res.report ? res.report : res;
+          if (rep) renderBrainCacheReport(rep);
+        })
+        .catch((err) => showToast((err && err.message) || '扫描会话缓存失败', true))
+        .finally(() => {
+          cacheBusy = false;
+          cacheScanBtn.disabled = false;
+          cacheScanBtn.textContent = '重新扫描';
+        });
+    }
+
+    if (cacheScanBtn) {
+      cacheScanBtn.addEventListener('click', runBrainCacheScan);
+    }
+    if (cacheOpenBtn) {
+      cacheOpenBtn.addEventListener('click', () => {
+        callBackend('studio_open_brain_cache_dir', {})
+          .catch((err) => showToast((err && err.message) || '打开目录失败', true));
+      });
+    }
+    if (cacheBodyEl) {
+      cacheBodyEl.addEventListener('click', (e) => {
+        const openBtn = e.target && e.target.closest ? e.target.closest('[data-cache-open-sid]') : null;
+        if (openBtn) {
+          const sid = openBtn.getAttribute('data-cache-open-sid') || '';
+          callBackend('studio_open_brain_cache_dir', { sessionId: sid })
+            .catch((err) => showToast((err && err.message) || '打开会话目录失败', true));
+          return;
+        }
+        const delBtn = e.target && e.target.closest ? e.target.closest('[data-cache-del-sid]') : null;
+        if (delBtn && !cacheBusy) {
+          const sid = delBtn.getAttribute('data-cache-del-sid') || '';
+          cacheBusy = true;
+          delBtn.disabled = true;
+          callBackend('studio_clean_brain_cache', { scope: 'session', olderThanDays: 7, sessionId: sid })
+            .then((res) => {
+              const r = res && res.result ? res.result : res;
+              if (r && r.report) renderBrainCacheReport(r.report);
+              showToast('已将该会话移入回收站（释放 ' + fmtCacheBytes(r && r.freedBytes) + '）', false);
+            })
+            .catch((err) => showToast((err && err.message) || '清理失败', true))
+            .finally(() => { cacheBusy = false; });
+          return;
+        }
+        const cleanBtn = e.target && e.target.closest ? e.target.closest('[data-cache-clean]') : null;
+        if (cleanBtn && !cleanBtn.disabled && !cacheBusy) {
+          const scope = cleanBtn.getAttribute('data-cache-clean') || '';
+          cacheBusy = true;
+          cleanBtn.disabled = true;
+          callBackend('studio_clean_brain_cache', { scope, olderThanDays: 7 })
+            .then((res) => {
+              const r = res && res.result ? res.result : res;
+              if (r && r.report) renderBrainCacheReport(r.report);
+              showToast('已移入回收站 ' + ((r && r.movedCount) || 0) + ' 项（释放 ' + fmtCacheBytes(r && r.freedBytes) + '）', false);
+            })
+            .catch((err) => showToast((err && err.message) || '清理失败', true))
+            .finally(() => { cacheBusy = false; });
+        }
       });
     }
 

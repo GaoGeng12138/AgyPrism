@@ -1203,6 +1203,13 @@
       soundSw.classList.toggle('is-on', on);
       soundSw.setAttribute('aria-checked', on ? 'true' : 'false');
     }
+    const desktopNotifySw = dom.notifyDesktopSw || byId('ag-st-notify-desktop-sw');
+    if (desktopNotifySw) {
+      const on = cfg.taskNotifyDesktop !== false;
+      desktopNotifySw.disabled = disabled;
+      desktopNotifySw.classList.toggle('is-on', on);
+      desktopNotifySw.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
     const sendFxSw = dom.sendEffectSw || byId('ag-st-send-effect-sw');
     if (sendFxSw) {
       const on = cfg.sendEffect !== false;
@@ -1210,14 +1217,32 @@
       sendFxSw.classList.toggle('is-on', on);
       sendFxSw.setAttribute('aria-checked', on ? 'true' : 'false');
     }
+    const introSw = dom.introAnimationSw || byId('ag-st-intro-animation-sw');
+    if (introSw) {
+      const on = cfg.introAnimation !== false;
+      introSw.disabled = disabled;
+      introSw.classList.toggle('is-on', on);
+      introSw.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    const powerSw = dom.adaptivePowerSw || byId('ag-st-adaptive-power-sw');
+    if (powerSw) {
+      const on = cfg.adaptivePower !== false;
+      powerSw.disabled = disabled;
+      powerSw.classList.toggle('is-on', on);
+      powerSw.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
 
     const at = (cfg.autoTheme && typeof cfg.autoTheme === 'object') ? cfg.autoTheme : {};
+    const atOn = Boolean(at.scheduleEnabled);
     const atSw = dom.autoThemeSw || byId('ag-st-autotheme-sw');
     if (atSw) {
-      const on = Boolean(at.scheduleEnabled);
       atSw.disabled = disabled;
-      atSw.classList.toggle('is-on', on);
-      atSw.setAttribute('aria-checked', on ? 'true' : 'false');
+      atSw.classList.toggle('is-on', atOn);
+      atSw.setAttribute('aria-checked', atOn ? 'true' : 'false');
+    }
+    const atPanel = dom.autoThemePanel || byId('ag-st-autotheme-panel');
+    if (atPanel) {
+      atPanel.hidden = !atOn;
     }
 
     const themes = Array.isArray(st.themes) ? st.themes : [];
@@ -1241,6 +1266,7 @@
     };
     fillThemeSelect('ag-st-at-day-theme', at.dayTheme || '');
     fillThemeSelect('ag-st-at-night-theme', at.nightTheme || '');
+    fillThemeSelect('ag-st-at-late-theme', at.lateNightTheme || '');
 
     const dayHourEl = byId('ag-st-at-day-hour');
     if (dayHourEl && document.activeElement !== dayHourEl) {
@@ -1251,6 +1277,11 @@
     if (nightHourEl && document.activeElement !== nightHourEl) {
       nightHourEl.disabled = disabled;
       nightHourEl.value = String(typeof at.nightStartHour === 'number' ? at.nightStartHour : 19);
+    }
+    const lateHourEl = byId('ag-st-at-late-hour');
+    if (lateHourEl && document.activeElement !== lateHourEl) {
+      lateHourEl.disabled = disabled;
+      lateHourEl.value = String(typeof at.lateNightStartHour === 'number' && at.lateNightStartHour > 0 ? at.lateNightStartHour : 23);
     }
     const wsRulesEl = byId('ag-st-at-ws-rules');
     if (wsRulesEl && document.activeElement !== wsRulesEl) {
@@ -1631,6 +1662,11 @@
           if (seq !== st.settingsSaveSeq) return true;
           if (patch && typeof patch.enabled === 'boolean') {
             showToast(patch.enabled ? '已启用 AgyPrism' : '已关闭，保留侧边栏入口', false);
+          } else if (patch && typeof patch.introAnimation === 'boolean') {
+            showToast(
+              patch.introAnimation ? '已开启开场动画 · 首次进入窗口时自动播放' : '已关闭开场动画',
+              false
+            );
           } else if (patch && typeof patch.autoRelaunch === 'boolean') {
             showToast(
               patch.autoRelaunch ? '已开启自动重启 · 缺少调试参数时将自动补全' : '已关闭自动重启',
