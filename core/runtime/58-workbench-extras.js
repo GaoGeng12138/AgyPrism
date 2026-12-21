@@ -20,10 +20,12 @@
 
     let privacyMode = normalizePrivacyMode(boot && boot.privacyMode);
     let taskNotifySound = !boot || boot.taskNotifySound !== false;
+    let sendEffectEnabled = !boot || boot.sendEffect !== false;
     let autoThemeCfg = boot && boot.autoTheme && typeof boot.autoTheme === 'object' ? boot.autoTheme : {};
     let promptList = Array.isArray(boot && boot.prompts) ? boot.prompts : [];
 
     window.__ag_task_notify_sound = taskNotifySound;
+    window.__ag_send_effect_enabled = sendEffectEnabled;
 
     let autoThemeTimer = null;
     let lastAutoThemeApplied = '';
@@ -391,6 +393,13 @@
       if (typeof prefs.taskNotifySound === 'boolean') {
         taskNotifySound = prefs.taskNotifySound;
         window.__ag_task_notify_sound = taskNotifySound;
+      }
+      if (typeof prefs.sendEffect === 'boolean') {
+        sendEffectEnabled = prefs.sendEffect;
+        window.__ag_send_effect_enabled = sendEffectEnabled;
+        if (typeof window.__ag_sync_send_effect_state === 'function') {
+          window.__ag_sync_send_effect_state(sendEffectEnabled);
+        }
       }
       if (Object.prototype.hasOwnProperty.call(prefs, 'prompts') && Array.isArray(prefs.prompts)) {
         promptList = prefs.prompts;
