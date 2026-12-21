@@ -437,6 +437,7 @@ func (s *Server) handleToolsList() map[string]any {
 					},
 					"taskNotifySound": map[string]any{"type": "boolean"},
 					"sendEffect":      map[string]any{"type": "boolean"},
+					"introAnimation":  map[string]any{"type": "boolean"},
 					"autoTheme":          map[string]any{"type": "object"},
 					"prompts":            map[string]any{"type": "array"},
 					"sceneResolution":    map[string]any{"type": "string", "enum": []string{"low", "medium", "high", "native"}},
@@ -598,6 +599,42 @@ func (s *Server) handleToolsList() map[string]any {
 						"enum":        []string{"new", "list", "releases"},
 						"description": "Target page kind: 'new' (pre-filled diagnostic issue form), 'list' (issues list), or 'releases'.",
 					},
+				},
+			},
+			"_meta": appOnlyMeta,
+		},
+		{
+			"name":        "studio_scan_brain_cache",
+			"description": "On-demand scan of Antigravity local brain/ and browser_recordings/ disk usage with active session protection.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"inactiveDays": map[string]any{"type": "integer"},
+				},
+			},
+			"_meta": appOnlyMeta,
+		},
+		{
+			"name":        "studio_clean_brain_cache",
+			"description": "Move selected non-active Antigravity session cache artifacts (scratch, uploads, recordings, inactive, session) to OS Trash.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"scope":         map[string]any{"type": "string", "enum": []string{"scratch", "uploads", "recordings", "inactive", "session"}},
+					"olderThanDays": map[string]any{"type": "integer"},
+					"sessionId":     map[string]any{"type": "string"},
+				},
+				"required": []string{"scope"},
+			},
+			"_meta": appOnlyMeta,
+		},
+		{
+			"name":        "studio_open_brain_cache_dir",
+			"description": "Open Antigravity brain/ cache directory or a specific session directory in the OS file manager.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"sessionId": map[string]any{"type": "string"},
 				},
 			},
 			"_meta": appOnlyMeta,
@@ -839,6 +876,47 @@ func (s *Server) handleToolsCall(params json.RawMessage) (any, *rpcError, func()
 			return structuredToolResult(map[string]any{"ok": false, "url": targetURL, "error": err.Error()}, true, ""), nil, nil
 		}
 		return structuredToolResult(map[string]any{"ok": true, "url": targetURL}, false, ""), nil, nil
+
+	case "studio_scan_brain_cache":
+		var args struct {
+			InactiveDays int `json:"inactiveDays"`
+		}
+		if len(p.Arguments) > 0 {
+			_ = json.Unmarshal(p.Arguments, &args)
+		}
+		rep, err := api.ScanBrainCache(args.InactiveDays)
+		if err != nil {
+			return structuredToolResult(map[string]any{"ok": false, "error": err.Error()}, true, ""), nil, nil
+		}
+		return structuredToolResult(map[string]any{"ok": true, "report": rep}, false, ""), nil, nil
+
+	case "studio_clean_brain_cache":
+		var args struct {
+			Scope         string `json:"scope"`
+			OlderThanDays int    `json:"olderThanDays"`
+			SessionID     string `json:"sessionId"`
+		}
+		if len(p.Arguments) == 0 || json.Unmarshal(p.Arguments, &args) != nil {
+			return structuredToolResult(map[string]any{"ok": false, "error": "无效的清理参数"}, true, ""), nil, nil
+		}
+		res, err := api.CleanBrainCache(args.Scope, args.OlderThanDays, args.SessionID)
+		if err != nil {
+			return structuredToolResult(map[string]any{"ok": false, "error": err.Error()}, true, ""), nil, nil
+		}
+		return structuredToolResult(map[string]any{"ok": true, "result": res}, false, ""), nil, nil
+
+	case "studio_open_brain_cache_dir":
+		var args struct {
+			SessionID string `json:"sessionId"`
+		}
+		if len(p.Arguments) > 0 {
+			_ = json.Unmarshal(p.Arguments, &args)
+		}
+		dir, err := api.OpenBrainCacheDir(args.SessionID)
+		if err != nil {
+			return structuredToolResult(map[string]any{"ok": false, "path": dir, "error": err.Error()}, true, ""), nil, nil
+		}
+		return structuredToolResult(map[string]any{"ok": true, "path": dir}, false, ""), nil, nil
 
 	default:
 		return nil, &rpcError{Code: -32602, Message: "Unknown tool: " + p.Name}, nil

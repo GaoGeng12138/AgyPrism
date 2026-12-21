@@ -436,6 +436,28 @@ func Run(opts Options) {
 	}
 	ls := metrics.NewLSClientFromEnv()
 	mgr := cdp.NewManager(ctrl, ls, opts.Cli.RunOnce, opts.Cli.SafeMode)
+	if !opts.Cli.RunOnce {
+		patchAPI := paneAPI
+		if patchAPI == nil {
+			patchAPI = &pane.API{
+				RootDir: opts.RootDir,
+				Source:  opts.Source,
+				OnConfigChanged: func() {
+					if m := mgrPtr.Load(); m != nil {
+						m.Sync()
+					}
+				},
+			}
+		}
+		mgr.OnPatchConfig = func(rawJSON string) error {
+			var patch pane.SettingsPatch
+			if err := json.Unmarshal([]byte(rawJSON), &patch); err != nil {
+				return err
+			}
+			_, err := patchAPI.SaveSettings(patch)
+			return err
+		}
+	}
 	var skillMgr *skills.Manager
 	if !opts.Cli.RunOnce {
 		backupDir := filepath.Join(opts.RootDir, "backups", "skills")

@@ -195,8 +195,9 @@ type Manager struct {
 	bundle     *bundle.Controller
 	runOnce    bool
 	safeMode   bool
-	LogTrim    func()
-	Relauncher *RelaunchController
+	LogTrim       func()
+	Relauncher    *RelaunchController
+	OnPatchConfig func(rawJSON string) error
 
 	mu              sync.Mutex
 	attached        map[string]*target
@@ -829,7 +830,10 @@ func (t *target) applyPrefs(cfg bundle.ActiveConfig) {
 		prefs["themeSettings"] = cfg.ThemeSettings
 		prefs["privacyMode"] = cfg.PrivacyMode
 		prefs["taskNotifySound"] = cfg.TaskNotifySound
+		prefs["taskNotifyDesktop"] = cfg.TaskNotifyDesktop
 		prefs["sendEffect"] = cfg.SendEffect
+		prefs["introAnimation"] = cfg.IntroAnimation
+		prefs["adaptivePower"] = cfg.AdaptivePower
 		prefs["autoTheme"] = cfg.AutoTheme
 		prefs["prompts"] = cfg.Prompts
 	}
@@ -1103,6 +1107,8 @@ func (t *target) handshake() bool {
 		t.send("Runtime.addBinding", map[string]any{"name": "__agRequestBoot"})
 		t.send("Runtime.addBinding", map[string]any{"name": "__agLeasePing"})
 		t.send("Runtime.addBinding", map[string]any{"name": "__agSkillAction"})
+		t.send("Runtime.addBinding", map[string]any{"name": "__agNotifyDesktop"})
+		t.send("Runtime.addBinding", map[string]any{"name": "__agPatchConfig"})
 	}
 	ok := t.inject()
 	t.updateNewDocScript()
@@ -1238,6 +1244,33 @@ func (t *target) handleEvent(msg *Message) {
 					t.lastActivity = time.Now()
 				}
 				t.opMu.Unlock()
+			}()
+		case "__agNotifyDesktop":
+			rawPayload := p.Payload
+			go func() {
+				var req struct {
+					Kind  string `json:"kind"`
+					Title string `json:"title"`
+					Body  string `json:"body"`
+					Force bool   `json:"force"`
+				}
+				if err := json.Unmarshal([]byte(rawPayload), &req); err != nil {
+					return
+				}
+				if req.Force {
+					shared.SendTestDesktopNotification(req.Title, req.Body)
+				} else {
+					shared.SendDesktopNotification(req.Title, req.Body, req.Kind)
+				}
+			}()
+		case "__agPatchConfig":
+			rawPayload := p.Payload
+			go func() {
+				fn := t.m.OnPatchConfig
+				if fn == nil {
+					return
+				}
+				_ = fn(rawPayload)
 			}()
 		}
 		return

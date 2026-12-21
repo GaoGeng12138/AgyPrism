@@ -82,7 +82,10 @@ type SettingsPatch struct {
 	Typography         *bundle.TypographyPatch                  `json:"typography"`
 	PrivacyMode        any                                      `json:"privacyMode"`
 	TaskNotifySound    *bool                                    `json:"taskNotifySound"`
+	TaskNotifyDesktop  *bool                                    `json:"taskNotifyDesktop"`
 	SendEffect         *bool                                    `json:"sendEffect"`
+	IntroAnimation     *bool                                    `json:"introAnimation"`
+	AdaptivePower      *bool                                    `json:"adaptivePower"`
 	AutoTheme          *bundle.AutoThemeConfig                  `json:"autoTheme"`
 	Prompts            *[]bundle.PromptTemplate                 `json:"prompts"`
 	AutoUpdate         *bool                                    `json:"autoUpdate"`
@@ -129,7 +132,10 @@ type SettingsValues struct {
 	Typography         bundle.TypographyConfig                 `json:"typography"`
 	PrivacyMode        string                                  `json:"privacyMode"`
 	TaskNotifySound    bool                                    `json:"taskNotifySound"`
+	TaskNotifyDesktop  bool                                    `json:"taskNotifyDesktop"`
 	SendEffect         bool                                    `json:"sendEffect"`
+	IntroAnimation     bool                                    `json:"introAnimation"`
+	AdaptivePower      bool                                    `json:"adaptivePower"`
 	AutoTheme          bundle.AutoThemeConfig                  `json:"autoTheme"`
 	Prompts            []bundle.PromptTemplate                 `json:"prompts"`
 	AutoUpdate         bool                                    `json:"autoUpdate"`
@@ -716,9 +722,21 @@ func (a *API) buildSettingsViewWithPacks(get func(string) (any, bool), corrupt b
 	if v, ok := get("taskNotifySound"); ok {
 		taskNotifySound = bundle.Truthy(v)
 	}
+	taskNotifyDesktop := true
+	if v, ok := get("taskNotifyDesktop"); ok {
+		taskNotifyDesktop = bundle.Truthy(v)
+	}
 	sendEffect := true
 	if v, ok := get("sendEffect"); ok {
 		sendEffect = bundle.Truthy(v)
+	}
+	introAnimation := true
+	if v, ok := get("introAnimation"); ok {
+		introAnimation = bundle.Truthy(v)
+	}
+	adaptivePower := true
+	if v, ok := get("adaptivePower"); ok {
+		adaptivePower = bundle.Truthy(v)
 	}
 	var rawAutoTheme any
 	if v, ok := get("autoTheme"); ok {
@@ -833,7 +851,10 @@ func (a *API) buildSettingsViewWithPacks(get func(string) (any, bool), corrupt b
 			Typography:         typography,
 			PrivacyMode:        privacyMode,
 			TaskNotifySound:    taskNotifySound,
+			TaskNotifyDesktop:  taskNotifyDesktop,
 			SendEffect:         sendEffect,
+			IntroAnimation:     introAnimation,
+			AdaptivePower:      adaptivePower,
 			AutoTheme:          autoTheme,
 			Prompts:            prompts,
 			AutoUpdate:         autoUpdate,
@@ -1021,8 +1042,17 @@ func (a *API) saveSettingsInternal(patch SettingsPatch, includePreview bool) (St
 	if patch.TaskNotifySound != nil {
 		doc.Set("taskNotifySound", *patch.TaskNotifySound)
 	}
+	if patch.TaskNotifyDesktop != nil {
+		doc.Set("taskNotifyDesktop", *patch.TaskNotifyDesktop)
+	}
 	if patch.SendEffect != nil {
 		doc.Set("sendEffect", *patch.SendEffect)
+	}
+	if patch.IntroAnimation != nil {
+		doc.Set("introAnimation", *patch.IntroAnimation)
+	}
+	if patch.AdaptivePower != nil {
+		doc.Set("adaptivePower", *patch.AdaptivePower)
 	}
 	if patch.AutoTheme != nil {
 		if patch.AutoTheme.IsEmpty() {

@@ -528,7 +528,10 @@ type ActiveConfig struct {
 	Typography           TypographyConfig
 	PrivacyMode          string
 	TaskNotifySound      bool
+	TaskNotifyDesktop    bool
 	SendEffect           bool
+	IntroAnimation       bool
+	AdaptivePower        bool
 	AutoTheme            AutoThemeConfig
 	Prompts              []PromptTemplate
 	AutoRelaunch         bool

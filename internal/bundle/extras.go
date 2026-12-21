@@ -28,14 +28,16 @@ type WorkspaceThemeRule struct {
 	Theme string `json:"theme"`
 }
 
-// AutoThemeConfig 定义按时段与工作区自动切换主题的配置。
+// AutoThemeConfig 定义按时段（三段式昼夜节律）与工作区自动切换主题的配置。
 type AutoThemeConfig struct {
-	ScheduleEnabled bool                 `json:"scheduleEnabled,omitempty"`
-	DayTheme        string               `json:"dayTheme,omitempty"`
-	NightTheme      string               `json:"nightTheme,omitempty"`
-	DayStartHour    int                  `json:"dayStartHour,omitempty"`
-	NightStartHour  int                  `json:"nightStartHour,omitempty"`
-	WorkspaceRules  []WorkspaceThemeRule `json:"workspaceRules,omitempty"`
+	ScheduleEnabled    bool                 `json:"scheduleEnabled,omitempty"`
+	DayTheme           string               `json:"dayTheme,omitempty"`
+	NightTheme         string               `json:"nightTheme,omitempty"`
+	LateNightTheme     string               `json:"lateNightTheme,omitempty"`
+	DayStartHour       int                  `json:"dayStartHour,omitempty"`
+	NightStartHour     int                  `json:"nightStartHour,omitempty"`
+	LateNightStartHour int                  `json:"lateNightStartHour,omitempty"`
+	WorkspaceRules     []WorkspaceThemeRule `json:"workspaceRules,omitempty"`
 }
 
 // DefaultPromptTemplates 提供开箱即用的轻量快捷提示词模板。
@@ -168,21 +170,27 @@ func (c AutoThemeConfig) IsEmpty() bool {
 	return !c.ScheduleEnabled &&
 		strings.TrimSpace(c.DayTheme) == "" &&
 		strings.TrimSpace(c.NightTheme) == "" &&
+		strings.TrimSpace(c.LateNightTheme) == "" &&
 		len(c.WorkspaceRules) == 0
 }
 
-// ValidateAutoThemeConfig 校验并规范化自动切换主题配置。
+// ValidateAutoThemeConfig 校验并规范化自动切换主题配置（支持日间 / 夜间 / 深夜护眼三段式）。
 func ValidateAutoThemeConfig(in AutoThemeConfig) (AutoThemeConfig, error) {
 	out := AutoThemeConfig{
-		ScheduleEnabled: in.ScheduleEnabled,
-		DayTheme:        strings.TrimSpace(in.DayTheme),
-		NightTheme:      strings.TrimSpace(in.NightTheme),
-		DayStartHour:    in.DayStartHour,
-		NightStartHour:  in.NightStartHour,
+		ScheduleEnabled:    in.ScheduleEnabled,
+		DayTheme:           strings.TrimSpace(in.DayTheme),
+		NightTheme:         strings.TrimSpace(in.NightTheme),
+		LateNightTheme:     strings.TrimSpace(in.LateNightTheme),
+		DayStartHour:       in.DayStartHour,
+		NightStartHour:     in.NightStartHour,
+		LateNightStartHour: in.LateNightStartHour,
 	}
 	if out.DayStartHour == 0 && out.NightStartHour == 0 {
 		out.DayStartHour = 7
 		out.NightStartHour = 19
+	}
+	if out.LateNightStartHour == 0 && out.LateNightTheme != "" {
+		out.LateNightStartHour = 23
 	}
 	if out.DayStartHour < 0 || out.DayStartHour > 23 {
 		return AutoThemeConfig{}, fmt.Errorf("白天起始小时必须在 0-23 之间")
@@ -190,11 +198,17 @@ func ValidateAutoThemeConfig(in AutoThemeConfig) (AutoThemeConfig, error) {
 	if out.NightStartHour < 0 || out.NightStartHour > 23 {
 		return AutoThemeConfig{}, fmt.Errorf("夜晚起始小时必须在 0-23 之间")
 	}
+	if out.LateNightStartHour < 0 || out.LateNightStartHour > 23 {
+		return AutoThemeConfig{}, fmt.Errorf("深夜起始小时必须在 0-23 之间")
+	}
 	if out.DayTheme != "" && !IsValidThemeID(out.DayTheme) {
 		return AutoThemeConfig{}, fmt.Errorf("无效的白天主题 ID: %s", out.DayTheme)
 	}
 	if out.NightTheme != "" && !IsValidThemeID(out.NightTheme) {
 		return AutoThemeConfig{}, fmt.Errorf("无效的夜晚主题 ID: %s", out.NightTheme)
+	}
+	if out.LateNightTheme != "" && !IsValidThemeID(out.LateNightTheme) {
+		return AutoThemeConfig{}, fmt.Errorf("无效的深夜主题 ID: %s", out.LateNightTheme)
 	}
 	if len(in.WorkspaceRules) > MaxWorkspaceThemeRules {
 		return AutoThemeConfig{}, fmt.Errorf("工作区主题规则最多支持 %d 条", MaxWorkspaceThemeRules)
@@ -240,8 +254,10 @@ func AutoThemeConfigEqual(a, b AutoThemeConfig) bool {
 	if a.ScheduleEnabled != b.ScheduleEnabled ||
 		a.DayTheme != b.DayTheme ||
 		a.NightTheme != b.NightTheme ||
+		a.LateNightTheme != b.LateNightTheme ||
 		a.DayStartHour != b.DayStartHour ||
 		a.NightStartHour != b.NightStartHour ||
+		a.LateNightStartHour != b.LateNightStartHour ||
 		len(a.WorkspaceRules) != len(b.WorkspaceRules) {
 		return false
 	}
