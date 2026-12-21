@@ -6,18 +6,22 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
 const (
-	ledgerVersion          = 1
-	ledgerMaxDays          = 90
-	ledgerMaxToolsPerDay   = 50
-	ledgerMaxTrackedConvs  = 64
-	ledgerMaxSnapshotTools = 20
-	ledgerFlushDelay       = 30 * time.Second
+	ledgerVersion             = 1
+	ledgerMaxDays             = 90
+	ledgerMaxToolsPerDay      = 50
+	ledgerMaxSkillsPerDay     = 60
+	ledgerMaxTrackedConvs     = 64
+	ledgerMaxTrackedSkillKeys = 256
+	ledgerMaxSnapshotTools    = 20
+	ledgerMaxSnapshotSkills   = 20
+	ledgerFlushDelay          = 30 * time.Second
 )
 
 // LedgerModelStats 记录单日内单个模型的累计调用与 Token 消耗指标
@@ -45,10 +49,18 @@ type LedgerToolStats struct {
 	LastTok  float64 `json:"lastTok"`
 }
 
+// LedgerSkillStats 记录单日内单个 Skill 的使用次数与最近触发时间
+type LedgerSkillStats struct {
+	Name       string `json:"name"`
+	Uses       int64  `json:"uses"`
+	LastUsedMs int64  `json:"lastUsedMs,omitempty"`
+}
+
 // LedgerDay 表示单日（YYYY-MM-DD）的聚合统计
 type LedgerDay struct {
 	Models map[string]*LedgerModelStats `json:"models,omitempty"`
 	Tools  map[string]*LedgerToolStats  `json:"tools,omitempty"`
+	Skills map[string]*LedgerSkillStats `json:"skills,omitempty"`
 }
 
 // LedgerFile 是持久化到磁盘的日维度聚合账本结构
@@ -71,6 +83,7 @@ type LedgerSummary struct {
 	CacheHitPct float64 `json:"cacheHitPct"`
 	SavedTok    float64 `json:"savedTok"`
 	ActiveDays  int     `json:"activeDays"`
+	SkillUses   int64   `json:"skillUses,omitempty"`
 }
 
 // LedgerModelRow 是模型维度排行行数据
@@ -99,6 +112,22 @@ type LedgerToolRow struct {
 	LastTok float64 `json:"lastTok"`
 }
 
+// LedgerSkillRow 是 Skill 使用次数排行行数据
+type LedgerSkillRow struct {
+	Name       string `json:"name"`
+	Uses       int64  `json:"uses"`
+	LastUsedMs int64  `json:"lastUsedMs,omitempty"`
+}
+
+// SkillUsageEvent 是从会话步骤提取出的单次 Skill 使用事件（用于账本去重与聚合）
+type SkillUsageEvent struct {
+	StepIdx     int64
+	CallID      string
+	Name        string
+	StartMs     int64
+	FromPlanner bool
+}
+
 // LedgerDailyPoint 表示单日趋势点
 type LedgerDailyPoint struct {
 	Date      string  `json:"date"`
@@ -116,6 +145,7 @@ type LedgerSnapshot struct {
 	Summary     LedgerSummary      `json:"summary"`
 	Models      []LedgerModelRow   `json:"models"`
 	Tools       []LedgerToolRow    `json:"tools"`
+	Skills      []LedgerSkillRow   `json:"skills,omitempty"`
 	Daily       []LedgerDailyPoint `json:"daily"`
 }
 
@@ -129,6 +159,8 @@ type LedgerBrief struct {
 	MonthModels []LedgerModelRow   `json:"monthModels,omitempty"`
 	TopTools    []LedgerToolRow    `json:"topTools,omitempty"`
 	MonthTools  []LedgerToolRow    `json:"monthTools,omitempty"`
+	TopSkills   []LedgerSkillRow   `json:"topSkills,omitempty"`
+	MonthSkills []LedgerSkillRow   `json:"monthSkills,omitempty"`
 	Daily30     []LedgerDailyPoint `json:"daily30,omitempty"`
 }
 
@@ -147,9 +179,11 @@ type ledgerGenCursor struct {
 }
 
 type ledgerConvCursor struct {
-	lastSeen      time.Time
-	gens          map[int64]*ledgerGenCursor
-	lastBreakdown string
+	lastSeen         time.Time
+	gens             map[int64]*ledgerGenCursor
+	lastBreakdown    string
+	skills           map[string]struct{}
+	plannerSkillStep map[string]int64
 }
 
 // Ledger 维护轻量的本地日维度用量账本与 MCP/工具上下文排行。
@@ -210,6 +244,7 @@ func (l *Ledger) ensureDayLocked(key string) *LedgerDay {
 		d = &LedgerDay{
 			Models: make(map[string]*LedgerModelStats, 4),
 			Tools:  make(map[string]*LedgerToolStats, 8),
+			Skills: make(map[string]*LedgerSkillStats, 4),
 		}
 		l.days[key] = d
 	}
@@ -218,6 +253,9 @@ func (l *Ledger) ensureDayLocked(key string) *LedgerDay {
 	}
 	if d.Tools == nil {
 		d.Tools = make(map[string]*LedgerToolStats, 8)
+	}
+	if d.Skills == nil {
+		d.Skills = make(map[string]*LedgerSkillStats, 4)
 	}
 	return d
 }
@@ -281,6 +319,11 @@ func (l *Ledger) scheduleFlushLocked() {
 
 // Record 将单个会话的新增生成指标与上下文拆解增量记入当日账本。
 func (l *Ledger) Record(cid string, gens []GenItem, breakdown []ContextBreakdownGroup, breakdownTotal float64) {
+	l.RecordAll(cid, gens, breakdown, breakdownTotal, nil)
+}
+
+// RecordAll 将单个会话的新增生成指标、上下文拆解与 Skill 使用事件记入账本。
+func (l *Ledger) RecordAll(cid string, gens []GenItem, breakdown []ContextBreakdownGroup, breakdownTotal float64, skills []SkillUsageEvent) {
 	if l == nil || strings.TrimSpace(cid) == "" {
 		return
 	}
@@ -407,6 +450,64 @@ func (l *Ledger) Record(cid string, gens []GenItem, breakdown []ContextBreakdown
 		}
 	}
 
+	// 记录 Skill 使用次数（按 CallID / StepIdx 去重，避免流式刷新或 planner+执行步重复计数）
+	if len(skills) > 0 {
+		cutoff := now.Local().AddDate(0, 0, -(ledgerMaxDays - 1)).Format("2006-01-02")
+		for _, ev := range skills {
+			name := strings.TrimSpace(ev.Name)
+			if name == "" {
+				continue
+			}
+			if cur.skills == nil {
+				cur.skills = make(map[string]struct{}, 8)
+			}
+			var key string
+			if ev.CallID != "" {
+				key = "id:" + ev.CallID + "|" + name
+			} else {
+				key = "step:" + strconv.FormatInt(ev.StepIdx, 10) + "|" + name
+			}
+			if _, exists := cur.skills[key]; exists {
+				continue
+			}
+			if len(cur.skills) >= ledgerMaxTrackedSkillKeys {
+				break
+			}
+			cur.skills[key] = struct{}{}
+
+			// 若执行步未携带 CallID，且紧邻的 planner 步已记录过同一 skill，视为同一次触发不再重复计数
+			if ev.FromPlanner {
+				if cur.plannerSkillStep == nil {
+					cur.plannerSkillStep = make(map[string]int64, 4)
+				}
+				cur.plannerSkillStep[name] = ev.StepIdx
+			} else if ev.CallID == "" && cur.plannerSkillStep != nil {
+				if pIdx, ok := cur.plannerSkillStep[name]; ok && ev.StepIdx > pIdx && ev.StepIdx-pIdx <= 8 {
+					continue
+				}
+			}
+
+			evDayKey := dayKey
+			usedMs := now.UnixMilli()
+			if ev.StartMs > 0 {
+				usedMs = ev.StartMs
+				evDayKey = l.dayKey(time.UnixMilli(ev.StartMs))
+				if evDayKey < cutoff {
+					continue
+				}
+			}
+			targetDay := day
+			if evDayKey != dayKey || targetDay == nil {
+				targetDay = l.ensureDayLocked(evDayKey)
+				if evDayKey == dayKey {
+					day = targetDay
+				}
+			}
+			upsertDaySkill(targetDay, name, usedMs)
+			changed = true
+		}
+	}
+
 	if changed {
 		l.updatedMs = now.UnixMilli()
 		l.pruneDaysLocked(now)
@@ -498,6 +599,22 @@ func upsertDayTool(day *LedgerDay, name string, isMCP bool, tokens float64) {
 	st.LastTok = tokens
 }
 
+func upsertDaySkill(day *LedgerDay, name string, usedMs int64) {
+	key := name
+	if _, exists := day.Skills[key]; !exists && len(day.Skills) >= ledgerMaxSkillsPerDay {
+		key = "other"
+	}
+	st := day.Skills[key]
+	if st == nil {
+		st = &LedgerSkillStats{Name: key}
+		day.Skills[key] = st
+	}
+	st.Uses++
+	if usedMs > st.LastUsedMs {
+		st.LastUsedMs = usedMs
+	}
+}
+
 // Snapshot 按需聚合最近 days 天的用量统计与 MCP/工具上下文排行。
 func (l *Ledger) Snapshot(days int) *LedgerSnapshot {
 	if l == nil {
@@ -512,6 +629,7 @@ func (l *Ledger) Snapshot(days int) *LedgerSnapshot {
 
 	modelAgg := make(map[string]*LedgerModelStats, 8)
 	toolAgg := make(map[string]*LedgerToolStats, 16)
+	skillAgg := make(map[string]*LedgerSkillStats, 16)
 	daily := make([]LedgerDailyPoint, 0, min(days, len(l.days)))
 	var summary LedgerSummary
 
@@ -590,6 +708,23 @@ func (l *Ledger) Snapshot(days int) *LedgerSnapshot {
 			agg.LastTok = ts.LastTok
 		}
 
+		for name, ss := range d.Skills {
+			if ss == nil || ss.Uses <= 0 {
+				continue
+			}
+			dayActive = true
+			agg := skillAgg[name]
+			if agg == nil {
+				agg = &LedgerSkillStats{Name: ss.Name}
+				skillAgg[name] = agg
+			}
+			agg.Uses += ss.Uses
+			if ss.LastUsedMs > agg.LastUsedMs {
+				agg.LastUsedMs = ss.LastUsedMs
+			}
+			summary.SkillUses += ss.Uses
+		}
+
 		if dayActive {
 			summary.ActiveDays++
 			dp.TotalTok = dp.InTok + dp.OutTok + dp.CacheRead
@@ -663,12 +798,34 @@ func (l *Ledger) Snapshot(days int) *LedgerSnapshot {
 		tools = tools[:ledgerMaxSnapshotTools]
 	}
 
+	skills := make([]LedgerSkillRow, 0, len(skillAgg))
+	for _, ss := range skillAgg {
+		skills = append(skills, LedgerSkillRow{
+			Name:       ss.Name,
+			Uses:       ss.Uses,
+			LastUsedMs: ss.LastUsedMs,
+		})
+	}
+	sort.Slice(skills, func(i, j int) bool {
+		if skills[i].Uses != skills[j].Uses {
+			return skills[i].Uses > skills[j].Uses
+		}
+		if skills[i].LastUsedMs != skills[j].LastUsedMs {
+			return skills[i].LastUsedMs > skills[j].LastUsedMs
+		}
+		return skills[i].Name < skills[j].Name
+	})
+	if len(skills) > ledgerMaxSnapshotSkills {
+		skills = skills[:ledgerMaxSnapshotSkills]
+	}
+
 	return &LedgerSnapshot{
 		Days:        days,
 		UpdatedAtMs: l.updatedMs,
 		Summary:     summary,
 		Models:      models,
 		Tools:       tools,
+		Skills:      skills,
 		Daily:       daily,
 	}
 }
@@ -699,13 +856,26 @@ func (l *Ledger) Brief() *LedgerBrief {
 	if len(monthTools) > 4 {
 		monthTools = monthTools[:4]
 	}
+	topSkills := todaySnap.Skills
+	if len(topSkills) > 5 {
+		topSkills = topSkills[:5]
+	}
+	monthSkills := monthSnap.Skills
+	if len(monthSkills) > 5 {
+		monthSkills = monthSkills[:5]
+	}
 	sig := toFixed(float64(monthSnap.UpdatedAtMs), 0) + "|" +
 		toFixed(float64(todaySnap.Summary.Calls), 0) + "|" +
 		toFixed(monthSnap.Summary.TotalTok, 0) + "|" +
 		toFixed(float64(len(monthSnap.Daily)), 0) + "|" +
-		toFixed(float64(len(monthModels)), 0)
+		toFixed(float64(len(monthModels)), 0) + "|" +
+		toFixed(float64(todaySnap.Summary.SkillUses), 0) + "|" +
+		toFixed(float64(monthSnap.Summary.SkillUses), 0)
 	if len(monthTools) > 0 {
 		sig += "|" + monthTools[0].Name + ":" + toFixed(monthTools[0].PeakTok, 0)
+	}
+	if len(monthSkills) > 0 {
+		sig += "|" + monthSkills[0].Name + ":" + toFixed(float64(monthSkills[0].Uses), 0)
 	}
 	return &LedgerBrief{
 		UpdatedAtMs: monthSnap.UpdatedAtMs,
@@ -716,6 +886,8 @@ func (l *Ledger) Brief() *LedgerBrief {
 		MonthModels: monthModels,
 		TopTools:    topTools,
 		MonthTools:  monthTools,
+		TopSkills:   topSkills,
+		MonthSkills: monthSkills,
 		Daily30:     monthSnap.Daily,
 	}
 }

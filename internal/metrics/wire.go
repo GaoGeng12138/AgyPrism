@@ -1,6 +1,9 @@
 package metrics
 
 import (
+	"encoding/json"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -146,8 +149,10 @@ type wireGen struct {
 		StreamingDuration string          `json:"streamingDuration"`
 		ModelDisplayName  string          `json:"modelDisplayName"`
 		ResponseModel     string          `json:"responseModel"`
+		CreatedAt         string          `json:"createdAt"`
 		RetryInfos        []wireRetryInfo `json:"retryInfos"`
 		ChatStartMetadata struct {
+			CreatedAt             string `json:"createdAt"`
 			ContextWindowMetadata struct {
 				MaxContextTokens jnum `json:"maxContextTokens"`
 				TokenBreakdown   *struct {
@@ -206,6 +211,10 @@ func (w *wireGen) genItem(idx int64) GenItem {
 	if model == "" {
 		model = strings.TrimSpace(cm.ResponseModel)
 	}
+	startMs := timestampMs(cm.ChatStartMetadata.CreatedAt)
+	if startMs <= 0 {
+		startMs = timestampMs(cm.CreatedAt)
+	}
 	g := GenItem{
 		Idx:        idx,
 		InTok:      float64(u.InputTokens),
@@ -220,6 +229,7 @@ func (w *wireGen) genItem(idx int64) GenItem {
 		TTFT:       ttft,
 		Stream:     stream,
 		TotDur:     ttft + stream,
+		StartMs:    startMs,
 	}
 	g.Ctx = g.InTok + g.CacheWrite + g.CacheRead
 	if n := len(cm.RetryInfos); n > 0 {
@@ -245,6 +255,7 @@ type GenItem struct {
 	TTFT       float64
 	Stream     float64
 	TotDur     float64
+	StartMs    float64
 	ErrMsg     string
 	APIError   bool
 }
@@ -266,6 +277,7 @@ func (g *GenItem) same(o *GenItem) bool {
 		g.TTFT == o.TTFT &&
 		g.Stream == o.Stream &&
 		g.TotDur == o.TotDur &&
+		g.StartMs == o.StartMs &&
 		g.ErrMsg == o.ErrMsg &&
 		g.APIError == o.APIError
 }
@@ -312,6 +324,18 @@ func (e *wireErrorDetails) text() string {
 	return ""
 }
 
+type wireToolCall struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	ArgumentsJSON string `json:"argumentsJson"`
+}
+
+type wireFileTarget struct {
+	AbsolutePathURI string `json:"absolutePathUri"`
+	AbsolutePath    string `json:"absolutePath"`
+	Path            string `json:"path"`
+}
+
 type wireStep struct {
 	Type     string            `json:"type"`
 	Status   string            `json:"status"`
@@ -322,17 +346,27 @@ type wireStep struct {
 		SourceTrajectoryStepInfo struct {
 			MetadataIndex *jnum `json:"metadataIndex"`
 		} `json:"sourceTrajectoryStepInfo"`
-		ToolCall *struct {
-			Name string `json:"name"`
-		} `json:"toolCall"`
-		ToolSource string `json:"toolSource"`
+		ToolCall   *wireToolCall `json:"toolCall"`
+		ToolSource string        `json:"toolSource"`
 	} `json:"metadata"`
+	PlannerResponse *struct {
+		ToolCalls []wireToolCall `json:"toolCalls"`
+	} `json:"plannerResponse"`
+	ViewFile     *wireFileTarget `json:"viewFile"`
+	ReadFile     *wireFileTarget `json:"readFile"`
 	ErrorMessage *struct {
 		Error *wireErrorDetails `json:"error"`
 	} `json:"errorMessage"`
 	Checkpoint *struct {
 		SessionSummary *string `json:"sessionSummary"`
 	} `json:"checkpoint"`
+}
+
+// SkillHit 表示单个步骤中识别到的一次 Skill 使用记录。
+type SkillHit struct {
+	CallID      string
+	Name        string
+	FromPlanner bool
 }
 
 type stepInfo struct {
@@ -346,6 +380,7 @@ type stepInfo struct {
 	SummaryBytes int
 	ToolName     string
 	ToolSource   string
+	Skills       []SkillHit
 }
 
 func (s *stepInfo) settled() bool { return !isActiveStatus(s.Status) }
@@ -359,11 +394,12 @@ func (s *stepInfo) sameStruct(o *stepInfo) bool {
 		s.CpMetaIdx == o.CpMetaIdx &&
 		s.SummaryBytes == o.SummaryBytes &&
 		s.ToolName == o.ToolName &&
-		s.ToolSource == o.ToolSource
+		s.ToolSource == o.ToolSource &&
+		slices.Equal(s.Skills, o.Skills)
 }
 
 func (s *stepInfo) sameMeta(o *stepInfo) bool {
-	return s.Type == o.Type && s.ToolName == o.ToolName && s.ToolSource == o.ToolSource
+	return s.Type == o.Type && s.ToolName == o.ToolName && s.ToolSource == o.ToolSource && slices.Equal(s.Skills, o.Skills)
 }
 
 func (w *wireStep) toStepInfo(rawLen int) stepInfo {
@@ -397,7 +433,227 @@ func (w *wireStep) toStepInfo(rawLen int) stepInfo {
 	if w.Checkpoint != nil && w.Checkpoint.SessionSummary != nil {
 		s.SummaryBytes = len(*w.Checkpoint.SessionSummary)
 	}
+	s.Skills = w.extractSkillHits()
 	return s
+}
+
+func (w *wireStep) extractSkillHits() []SkillHit {
+	var hits []SkillHit
+	addHit := func(callID, name string, fromPlanner bool) {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return
+		}
+		callID = strings.TrimSpace(callID)
+		for i := range hits {
+			if hits[i].Name == name {
+				// 同一 step 内合并同一 skill：优先保留带 CallID 且非 planner 的记录
+				if hits[i].CallID == "" && callID != "" {
+					hits[i].CallID = callID
+				}
+				if hits[i].FromPlanner && !fromPlanner {
+					hits[i].FromPlanner = false
+				}
+				return
+			}
+		}
+		hits = append(hits, SkillHit{CallID: callID, Name: name, FromPlanner: fromPlanner})
+	}
+
+	if w.Metadata.ToolCall != nil {
+		for _, name := range extractSkillsFromToolCall(w.Metadata.ToolCall) {
+			addHit(w.Metadata.ToolCall.ID, name, false)
+		}
+	}
+	metaCallID := ""
+	if w.Metadata.ToolCall != nil {
+		metaCallID = w.Metadata.ToolCall.ID
+	}
+	if w.ViewFile != nil {
+		if name := extractSkillFromFileTarget(w.ViewFile); name != "" {
+			addHit(metaCallID, name, false)
+		}
+	}
+	if w.ReadFile != nil {
+		if name := extractSkillFromFileTarget(w.ReadFile); name != "" {
+			addHit(metaCallID, name, false)
+		}
+	}
+	if w.PlannerResponse != nil && len(w.PlannerResponse.ToolCalls) > 0 {
+		for i := range w.PlannerResponse.ToolCalls {
+			tc := &w.PlannerResponse.ToolCalls[i]
+			for _, name := range extractSkillsFromToolCall(tc) {
+				addHit(tc.ID, name, true)
+			}
+		}
+	}
+	return hits
+}
+
+func extractSkillFromFileTarget(ft *wireFileTarget) string {
+	if ft == nil {
+		return ""
+	}
+	for _, raw := range []string{ft.AbsolutePath, ft.Path, ft.AbsolutePathURI} {
+		if name := extractSkillNameFromPath(raw); name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+func isSearchLikeTool(toolName string) bool {
+	low := strings.ToLower(strings.TrimSpace(toolName))
+	if low == "" {
+		return false
+	}
+	return strings.Contains(low, "search") ||
+		strings.Contains(low, "grep") ||
+		strings.Contains(low, "find") ||
+		strings.Contains(low, "glob") ||
+		strings.Contains(low, "list_dir")
+}
+
+func isExplicitSkillTool(toolName string) bool {
+	low := strings.ToLower(strings.TrimSpace(toolName))
+	switch low {
+	case "skill", "read_skill", "load_skill", "use_skill", "invoke_skill":
+		return true
+	}
+	return false
+}
+
+// containsSkillMDFold 零分配大小写不敏感扫描是否包含 "skill.md"，避免对普通工具调用做 JSON 解析。
+func containsSkillMDFold(s string) bool {
+	const needle = "skill.md"
+	if len(s) < len(needle) {
+		return false
+	}
+	for i := 0; i+len(needle) <= len(s); i++ {
+		c0 := s[i]
+		if c0 != 's' && c0 != 'S' {
+			continue
+		}
+		if strings.EqualFold(s[i:i+len(needle)], needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func extractSkillsFromToolCall(tc *wireToolCall) []string {
+	if tc == nil || tc.ArgumentsJSON == "" || isSearchLikeTool(tc.Name) {
+		return nil
+	}
+	explicit := isExplicitSkillTool(tc.Name)
+	if !explicit && !containsSkillMDFold(tc.ArgumentsJSON) {
+		return nil
+	}
+	var parsed any
+	if err := json.Unmarshal([]byte(tc.ArgumentsJSON), &parsed); err != nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]struct{}{}
+	add := func(name string) {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return
+		}
+		if _, ok := seen[name]; ok {
+			return
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+
+	if explicit {
+		if m, ok := parsed.(map[string]any); ok {
+			for _, k := range []string{"skill", "skillName", "skill_name", "name", "Name"} {
+				if v, ok := m[k].(string); ok {
+					if clean := sanitizeSkillName(v); clean != "" {
+						add(clean)
+					}
+				}
+			}
+		}
+	}
+	collectSkillPathsFromJSON(parsed, 0, add)
+	return out
+}
+
+func collectSkillPathsFromJSON(v any, depth int, add func(string)) {
+	if depth > 4 || v == nil {
+		return
+	}
+	switch x := v.(type) {
+	case string:
+		if name := extractSkillNameFromPath(x); name != "" {
+			add(name)
+		}
+	case map[string]any:
+		for _, val := range x {
+			collectSkillPathsFromJSON(val, depth+1, add)
+		}
+	case []any:
+		for _, item := range x {
+			collectSkillPathsFromJSON(item, depth+1, add)
+		}
+	}
+}
+
+func sanitizeSkillName(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" || len(s) > 80 {
+		return ""
+	}
+	if s == "." || s == ".." || strings.EqualFold(s, "skills") {
+		return ""
+	}
+	if strings.ContainsAny(s, "*?[]<>|\"'/\n\r\t\\") {
+		return ""
+	}
+	return s
+}
+
+// extractSkillNameFromPath 从类似 ".../skills/<skill-name>/SKILL.md" 的文件路径中提取 Skill 名称。
+func extractSkillNameFromPath(raw string) string {
+	s := strings.TrimSpace(strings.Trim(raw, `"'`))
+	if s == "" || !containsSkillMDFold(s) {
+		return ""
+	}
+	if strings.HasPrefix(strings.ToLower(s), "file://") {
+		s = s[7:]
+		// Windows file:///C:/... -> C:/...
+		if len(s) >= 3 && s[0] == '/' && s[2] == ':' {
+			s = s[1:]
+		}
+	}
+	if strings.ContainsRune(s, '%') {
+		if unescaped, err := url.PathUnescape(s); err == nil {
+			s = unescaped
+		}
+	}
+	if idx := strings.IndexAny(s, "?#"); idx >= 0 {
+		s = s[:idx]
+	}
+	s = strings.ReplaceAll(s, "\\", "/")
+	s = strings.TrimRight(s, "/")
+	slash := strings.LastIndexByte(s, '/')
+	if slash <= 0 {
+		return ""
+	}
+	base := s[slash+1:]
+	if !strings.EqualFold(base, "SKILL.md") {
+		return ""
+	}
+	parent := s[:slash]
+	prevSlash := strings.LastIndexByte(parent, '/')
+	dir := parent
+	if prevSlash >= 0 {
+		dir = parent[prevSlash+1:]
+	}
+	return sanitizeSkillName(dir)
 }
 
 type agentStateUpdate struct {

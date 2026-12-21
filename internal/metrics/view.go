@@ -1,9 +1,11 @@
 package metrics
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"sort"
+	"strings"
 )
 
 type CallView struct {
@@ -26,6 +28,14 @@ type CallView struct {
 	At    float64 `json:"at,omitempty"`
 }
 
+// SlimTip 表示上下文“瘦身医生”生成的一条可操作精简建议。
+type SlimTip struct {
+	Kind   string  `json:"kind"`
+	Title  string  `json:"title"`
+	Detail string  `json:"detail"`
+	Tokens float64 `json:"tokens,omitempty"`
+}
+
 type ContextView struct {
 	Used           float64                 `json:"used"`
 	Limit          float64                 `json:"limit"`
@@ -45,6 +55,7 @@ type ContextView struct {
 	CallsLeft      int                     `json:"callsLeft"`
 	Breakdown      []ContextBreakdownGroup `json:"breakdown,omitempty"`
 	BreakdownTotal float64                 `json:"breakdownTotal,omitempty"`
+	SlimTips       []SlimTip               `json:"slimTips,omitempty"`
 }
 
 type TurnView struct {
@@ -80,11 +91,15 @@ type SessionView struct {
 	TpsMed    float64 `json:"tpsMed"`
 }
 
-// HealthView 汇总当前会话的缓存命中异常与近期模型响应健康度
+// HealthView 汇总当前会话的缓存命中异常、缓存保鲜窗口、失效归因与近期模型响应健康度
 type HealthView struct {
 	Level           string  `json:"level"`
 	CacheMissAlert  bool    `json:"cacheMissAlert,omitempty"`
 	CacheDropStreak int     `json:"cacheDropStreak,omitempty"`
+	CacheLastMs     float64 `json:"cacheLastMs,omitempty"`
+	CacheTTLSec     int     `json:"cacheTtlSec,omitempty"`
+	CacheMissCause  string  `json:"cacheMissCause,omitempty"`
+	CacheMissDetail string  `json:"cacheMissDetail,omitempty"`
 	RecentErrors    int     `json:"recentErrors,omitempty"`
 	RecentTTFT      float64 `json:"recentTtft,omitempty"`
 	Reason          string  `json:"reason,omitempty"`
@@ -408,6 +423,7 @@ func BuildView(in viewInput) *View {
 		CallsLeft:      callsLeft,
 		Breakdown:      in.breakdown,
 		BreakdownTotal: in.breakdownTotal,
+		SlimTips:       buildSlimTips(in.breakdown, in.breakdownTotal, used, limit, pct, in.compactedPend),
 	}
 
 	turn := TurnView{Index: len(in.userStepIdxs), Calls: len(in.turnSlice), Steps: in.turnSteps, StartedMs: in.turnStartedMs}
@@ -428,7 +444,7 @@ func BuildView(in viewInput) *View {
 	if in.cacheMode == "step" {
 		cacheMode = "step"
 	}
-	health := buildHealthView(valid, in.all)
+	health := buildHealthView(valid, in.all, in.compactedPend)
 	return &View{
 		CacheMode: cacheMode,
 		Last:      last,
@@ -440,11 +456,142 @@ func BuildView(in viewInput) *View {
 	}
 }
 
-func buildHealthView(valid []GenItem, all []GenItem) *HealthView {
+func fmtSlimTok(tok float64) string {
+	if tok >= 10000 {
+		return fmt.Sprintf("%.1f万", tok/10000)
+	}
+	if tok >= 1000 {
+		return fmt.Sprintf("%.1fk", tok/1000)
+	}
+	return fmt.Sprintf("%.0f", tok)
+}
+
+func buildSlimTips(groups []ContextBreakdownGroup, breakdownTotal, used, limit, pct float64, compacted bool) []SlimTip {
+	if compacted || used <= 0 {
+		return nil
+	}
+	base := breakdownTotal
+	if base <= 0 {
+		base = used
+	}
+	tips := make([]SlimTip, 0, 3)
+
+	// 1. 检查 MCP / 工具定义是否过度占用上下文
+	var mcpTok float64
+	var topMCPName string
+	var topMCPTok float64
+	var rulesTok float64
+	for _, g := range groups {
+		k := strings.ToLower(strings.TrimSpace(g.Key))
+		if k == "mcp" || k == "tools" {
+			if k == "mcp" {
+				mcpTok += g.Tokens
+			}
+			for _, it := range g.Items {
+				if isMCPName(it.Name) || k == "mcp" {
+					if k != "mcp" {
+						mcpTok += it.Tokens
+					}
+					if it.Tokens > topMCPTok {
+						topMCPTok = it.Tokens
+						topMCPName = it.Name
+					}
+				}
+			}
+		} else if k == "rules" || k == "skills" || k == "system" {
+			if k == "rules" || k == "skills" {
+				rulesTok += g.Tokens
+			}
+		}
+	}
+	mcpShare := pctOf(mcpTok, base)
+	if mcpTok >= 12000 || (mcpTok >= 6000 && mcpShare >= 18) {
+		detail := fmt.Sprintf("MCP 工具定义常驻占 %s（%.0f%%）", fmtSlimTok(mcpTok), mcpShare)
+		if topMCPName != "" && topMCPTok >= 2000 {
+			detail += fmt.Sprintf("，最高为 %s（%s）", topMCPName, fmtSlimTok(topMCPTok))
+		}
+		detail += "，关闭暂不用的 MCP Server 可直接省出上下文。"
+		tips = append(tips, SlimTip{
+			Kind:   "mcp",
+			Title:  "MCP 工具定义偏胖",
+			Detail: detail,
+			Tokens: math.Round(mcpTok),
+		})
+	}
+
+	// 2. 检查规则与技能占用
+	rulesShare := pctOf(rulesTok, base)
+	if rulesTok >= 10000 || (rulesTok >= 5000 && rulesShare >= 15) {
+		tips = append(tips, SlimTip{
+			Kind:   "rules",
+			Title:  "常驻规则/技能占比较高",
+			Detail: fmt.Sprintf("规则与技能说明共占 %s（%.0f%%），建议将低频规则改为按需触发。", fmtSlimTok(rulesTok), rulesShare),
+			Tokens: math.Round(rulesTok),
+		})
+	}
+
+	// 3. 检查整体水位是否进入拥挤区间
+	if limit > 0 && pct >= 75 && len(tips) < 3 {
+		tips = append(tips, SlimTip{
+			Kind:   "compact",
+			Title:  fmt.Sprintf("上下文水位已达 %.0f%%", pct),
+			Detail: "历史消息较长会拖慢首字响应，建议适时执行 /compact 压缩或新开会话。",
+			Tokens: math.Round(used),
+		})
+	}
+	return tips
+}
+
+const defaultCacheTTLSec = 300
+
+func buildHealthView(valid []GenItem, all []GenItem, compacted bool) *HealthView {
 	h := &HealthView{Level: "ok"}
 	n := len(valid)
 	if n == 0 {
 		return h
+	}
+
+	// 记录最后一次有效调用结束时间戳与默认缓存 TTL（5 分钟），供前端计算缓存保鲜倒计时
+	lastG := valid[n-1]
+	if lastG.StartMs > 0 {
+		endMs := lastG.StartMs
+		if lastG.TotDur > 0 {
+			endMs += lastG.TotDur * 1000
+		}
+		h.CacheLastMs = math.Round(endMs)
+		h.CacheTTLSec = defaultCacheTTLSec
+	}
+
+	// 单步缓存失效归因：仅在已有上一步且当前上下文具备缓存价值（>= 2000 Token）时判断
+	if n >= 2 && lastG.Ctx >= 2000 {
+		prevG := valid[n-2]
+		prevHit := pctOf(prevG.CacheRead, prevG.InTok+prevG.CacheWrite+prevG.CacheRead)
+		lastHit := pctOf(lastG.CacheRead, lastG.InTok+lastG.CacheWrite+lastG.CacheRead)
+		sharpDrop := (prevHit >= 50 && lastHit < 25) || (lastG.Ctx >= 4000 && lastHit < 15)
+		if sharpDrop {
+			prevEndMs := prevG.StartMs
+			if prevG.TotDur > 0 {
+				prevEndMs += prevG.TotDur * 1000
+			}
+			gapMs := 0.0
+			if lastG.StartMs > 0 && prevEndMs > 0 && lastG.StartMs > prevEndMs {
+				gapMs = lastG.StartMs - prevEndMs
+			}
+			switch {
+			case prevG.ModelName != "" && lastG.ModelName != "" && prevG.ModelName != lastG.ModelName:
+				h.CacheMissCause = "model_switched"
+				h.CacheMissDetail = "模型切换导致 KV 缓存无法复用"
+			case compacted || compactionDrop(prevG.Ctx, lastG.Ctx):
+				h.CacheMissCause = "compacted"
+				h.CacheMissDetail = "上下文压缩触发前缀缓存重建"
+			case gapMs >= float64(defaultCacheTTLSec-10)*1000:
+				h.CacheMissCause = "ttl_expired"
+				h.CacheMissDetail = fmt.Sprintf("间隔 %.0f 分钟，前缀缓存已自然过期", math.Max(5, math.Round(gapMs/60000)))
+			default:
+				h.CacheMissCause = "prefix_changed"
+				h.CacheMissDetail = "前置系统提示词、工具定义或历史内容变更"
+			}
+		}
 	}
 
 	// 1. 检测尾部连续未命中缓存（仅对上下文 >= 2000 Token 的调用统计，避免冷启动首轮误报）

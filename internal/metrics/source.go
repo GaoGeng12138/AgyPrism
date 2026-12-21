@@ -211,12 +211,38 @@ func (s *Source) logf(format string, args ...any) {
 	}
 }
 
+func collectSkillEvents(st *convState) []SkillUsageEvent {
+	if st == nil || len(st.steps) == 0 {
+		return nil
+	}
+	var out []SkillUsageEvent
+	for i := range st.steps {
+		s := &st.steps[i]
+		if len(s.Skills) == 0 {
+			continue
+		}
+		stepIdx := st.stepBase + int64(i)
+		startMs := int64(s.StartMs)
+		for _, hit := range s.Skills {
+			out = append(out, SkillUsageEvent{
+				StepIdx:     stepIdx,
+				CallID:      hit.CallID,
+				Name:        hit.Name,
+				StartMs:     startMs,
+				FromPlanner: hit.FromPlanner,
+			})
+		}
+	}
+	return out
+}
+
 func (s *Source) publish(c *conv, st *convState) {
 	var (
-		gensSnap  []GenItem
-		bdGroups  []ContextBreakdownGroup
-		bdTotal   float64
-		hasRecord bool
+		gensSnap    []GenItem
+		bdGroups    []ContextBreakdownGroup
+		bdTotal     float64
+		skillEvents []SkillUsageEvent
+		hasRecord   bool
 	)
 	s.mu.Lock()
 	l := s.ledger
@@ -230,6 +256,7 @@ func (s *Source) publish(c *conv, st *convState) {
 		if l != nil {
 			gensSnap = st.gens
 			bdGroups, bdTotal = buildContextBreakdown(st)
+			skillEvents = collectSkillEvents(st)
 			hasRecord = true
 		}
 	} else if c.state == nil {
@@ -237,7 +264,7 @@ func (s *Source) publish(c *conv, st *convState) {
 	}
 	c.mu.Unlock()
 	if hasRecord && l != nil {
-		l.Record(c.cid, gensSnap, bdGroups, bdTotal)
+		l.RecordAll(c.cid, gensSnap, bdGroups, bdTotal, skillEvents)
 	}
 	if s.onChange != nil {
 		s.onChange(c.cid)
