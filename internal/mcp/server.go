@@ -436,6 +436,7 @@ func (s *Server) handleToolsList() map[string]any {
 						},
 					},
 					"taskNotifySound": map[string]any{"type": "boolean"},
+					"sendEffect":      map[string]any{"type": "boolean"},
 					"autoTheme":          map[string]any{"type": "object"},
 					"prompts":            map[string]any{"type": "array"},
 					"sceneResolution":    map[string]any{"type": "string", "enum": []string{"low", "medium", "high", "native"}},

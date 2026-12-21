@@ -95,6 +95,7 @@ type ManifestSpec struct {
 	Order          int                `json:"order"`
 	Version        string             `json:"version"`
 	CleanChatLabel string             `json:"cleanChatLabel,omitempty"`
+	SendEffect     string             `json:"sendEffect,omitempty"`
 	Variants       []ThemeVariantSpec `json:"variants,omitempty"`
 	Preview        *ThemePreviewSpec  `json:"preview,omitempty"`
 }
@@ -277,6 +278,14 @@ func compilePack(dirID, source string, disableJS bool, readFile func(string) (st
 	}
 	if m.Order == 0 {
 		m.Order = 100
+	}
+	if s := strings.TrimSpace(strings.ToLower(m.SendEffect)); s != "" {
+		switch s {
+		case "prism", "ink", "corona", "impasto", "seasons":
+			m.SendEffect = s
+		default:
+			return nil, fmt.Errorf("theme %q invalid sendEffect %q", m.ID, m.SendEffect)
+		}
 	}
 	if m.StageFallback != nil {
 		for _, v := range []string{m.StageFallback.Light, m.StageFallback.Dark} {

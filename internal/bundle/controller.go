@@ -40,6 +40,7 @@ type bootPayloadWire struct {
 	Typography         TypographyConfig                 `json:"typography,omitempty"`
 	PrivacyMode        string                           `json:"privacyMode,omitempty"`
 	TaskNotifySound    bool                             `json:"taskNotifySound"`
+	SendEffect         bool                             `json:"sendEffect"`
 	AutoTheme          AutoThemeConfig                  `json:"autoTheme,omitempty"`
 	Prompts            []PromptTemplate                 `json:"prompts,omitempty"`
 	CSSText            string                           `json:"cssText"`
@@ -153,6 +154,7 @@ func NewController(opts Options) *Controller {
 		SceneQuality:         DefaultSceneQuality,
 		ThemeSettings:        map[string]ThemeBackdropOverride{},
 		TaskNotifySound:      true,
+		SendEffect:           true,
 		AutoTheme:            AutoThemeConfig{DayStartHour: 7, NightStartHour: 19},
 		Prompts:              DefaultPromptTemplates(),
 		AutoRelaunch:         DefaultAutoRelaunch,
@@ -611,6 +613,7 @@ type bootPayload struct {
 	Typography         TypographyConfig                 `json:"typography,omitempty"`
 	PrivacyMode        string                           `json:"privacyMode,omitempty"`
 	TaskNotifySound    bool                             `json:"taskNotifySound"`
+	SendEffect         bool                             `json:"sendEffect"`
 	AutoTheme          AutoThemeConfig                  `json:"autoTheme,omitempty"`
 	Prompts            []PromptTemplate                 `json:"prompts,omitempty"`
 	CSSText            string                           `json:"cssText"`
@@ -639,6 +642,7 @@ type bootUserConfig struct {
 	Typography         TypographyConfig                 `json:"typography,omitempty"`
 	PrivacyMode        string                           `json:"privacyMode,omitempty"`
 	TaskNotifySound    bool                             `json:"taskNotifySound"`
+	SendEffect         bool                             `json:"sendEffect"`
 	AutoTheme          AutoThemeConfig                  `json:"autoTheme,omitempty"`
 	Prompts            []PromptTemplate                 `json:"prompts,omitempty"`
 	ContextLimit       any                              `json:"contextLimit"`
@@ -806,6 +810,7 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 	typography := TypographyConfig{}
 	privacyMode := DefaultPrivacyMode
 	taskNotifySound := true
+	sendEffect := true
 	autoTheme := AutoThemeConfig{DayStartHour: 7, NightStartHour: 19}
 	prompts := DefaultPromptTemplates()
 	if !safe {
@@ -814,6 +819,9 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 		privacyMode = ResolvePrivacyMode(userCfg["privacyMode"])
 		if v, ok := userCfg["taskNotifySound"].(bool); ok {
 			taskNotifySound = v
+		}
+		if v, ok := userCfg["sendEffect"].(bool); ok {
+			sendEffect = v
 		}
 		autoTheme = ParseAutoThemeConfig(userCfg["autoTheme"])
 		prompts = ParsePromptTemplates(userCfg["prompts"])
@@ -908,6 +916,7 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 		Typography:           typography,
 		PrivacyMode:          privacyMode,
 		TaskNotifySound:      taskNotifySound,
+		SendEffect:           sendEffect,
 		AutoTheme:            autoTheme,
 		Prompts:              prompts,
 		AutoRelaunch:         ResolveAutoRelaunch(rawAutoRelaunch, hasAutoRelaunch, strOf(userCfg["launchMode"]), modules),
@@ -1097,6 +1106,7 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 		Typography:         typography,
 		PrivacyMode:        privacyMode,
 		TaskNotifySound:    taskNotifySound,
+		SendEffect:         sendEffect,
 		AutoTheme:          autoTheme,
 		Prompts:            prompts,
 		CSSText:            baseCSS,
@@ -1109,7 +1119,7 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 			Enabled: enabled, Channel: channel, Theme: themeID, Preset: preset,
 			TelemetryLayout: telemetryLayout, TelemetryCacheMode: telemetryCacheMode, DynamicBackground: dynamicBackground,
 			SceneResolution: sceneResolution, SceneQuality: sceneQuality, ThemeSettings: themeSettings,
-			Typography: typography, PrivacyMode: privacyMode, TaskNotifySound: taskNotifySound,
+			Typography: typography, PrivacyMode: privacyMode, TaskNotifySound: taskNotifySound, SendEffect: sendEffect,
 			AutoTheme: autoTheme, Prompts: prompts, ContextLimit: contextLimit, Modules: modules, ThemeVars: themeVars,
 		},
 		CustomJS:       customJS,
@@ -1146,6 +1156,7 @@ func (c *Controller) RebuildDiff() RuntimeChanges {
 			!TypographyConfigEqual(prev.Typography, typography) ||
 			prev.PrivacyMode != privacyMode ||
 			prev.TaskNotifySound != taskNotifySound ||
+			prev.SendEffect != sendEffect ||
 			!AutoThemeConfigEqual(prev.AutoTheme, autoTheme) ||
 			!PromptTemplatesEqual(prev.Prompts, prompts)),
 	}

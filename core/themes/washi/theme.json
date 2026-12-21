@@ -14,6 +14,7 @@
   "order": 1,
   "version": "9.1.0",
   "cleanChatLabel": "对话区隐藏诗词",
+  "sendEffect": "ink",
   "preview": {
     "greetingSlot": {
       "width": "4.5px",

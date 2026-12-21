@@ -12,5 +12,6 @@
   },
   "description": "保留 Antigravity 纯净中性语言，修正深色亮度层级与中文排版节奏，将双层输入框收束为单层悬浮岛。",
   "order": 4,
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "sendEffect": "prism"
 }

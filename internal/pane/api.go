@@ -82,6 +82,7 @@ type SettingsPatch struct {
 	Typography         *bundle.TypographyPatch                  `json:"typography"`
 	PrivacyMode        any                                      `json:"privacyMode"`
 	TaskNotifySound    *bool                                    `json:"taskNotifySound"`
+	SendEffect         *bool                                    `json:"sendEffect"`
 	AutoTheme          *bundle.AutoThemeConfig                  `json:"autoTheme"`
 	Prompts            *[]bundle.PromptTemplate                 `json:"prompts"`
 	AutoUpdate         *bool                                    `json:"autoUpdate"`
@@ -128,6 +129,7 @@ type SettingsValues struct {
 	Typography         bundle.TypographyConfig                 `json:"typography"`
 	PrivacyMode        string                                  `json:"privacyMode"`
 	TaskNotifySound    bool                                    `json:"taskNotifySound"`
+	SendEffect         bool                                    `json:"sendEffect"`
 	AutoTheme          bundle.AutoThemeConfig                  `json:"autoTheme"`
 	Prompts            []bundle.PromptTemplate                 `json:"prompts"`
 	AutoUpdate         bool                                    `json:"autoUpdate"`
@@ -714,6 +716,10 @@ func (a *API) buildSettingsViewWithPacks(get func(string) (any, bool), corrupt b
 	if v, ok := get("taskNotifySound"); ok {
 		taskNotifySound = bundle.Truthy(v)
 	}
+	sendEffect := true
+	if v, ok := get("sendEffect"); ok {
+		sendEffect = bundle.Truthy(v)
+	}
 	var rawAutoTheme any
 	if v, ok := get("autoTheme"); ok {
 		rawAutoTheme = v
@@ -827,6 +833,7 @@ func (a *API) buildSettingsViewWithPacks(get func(string) (any, bool), corrupt b
 			Typography:         typography,
 			PrivacyMode:        privacyMode,
 			TaskNotifySound:    taskNotifySound,
+			SendEffect:         sendEffect,
 			AutoTheme:          autoTheme,
 			Prompts:            prompts,
 			AutoUpdate:         autoUpdate,
@@ -1013,6 +1020,9 @@ func (a *API) saveSettingsInternal(patch SettingsPatch, includePreview bool) (St
 	}
 	if patch.TaskNotifySound != nil {
 		doc.Set("taskNotifySound", *patch.TaskNotifySound)
+	}
+	if patch.SendEffect != nil {
+		doc.Set("sendEffect", *patch.SendEffect)
 	}
 	if patch.AutoTheme != nil {
 		if patch.AutoTheme.IsEmpty() {

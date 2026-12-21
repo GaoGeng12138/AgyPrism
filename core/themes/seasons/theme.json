@@ -51,6 +51,7 @@
   "description": "WebGL 电影级体积星云与 S 型四季丝绸极光，搭配三层景深樱花、萤火、霜枫与六角冰晶雪花；支持全景流转与春夏秋冬单季专注切换。",
   "order": 5,
   "version": "2.0.0",
+  "sendEffect": "seasons",
   "preview": {
     "greetingSlot": {
       "width": "5px",

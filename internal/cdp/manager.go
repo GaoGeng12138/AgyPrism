@@ -829,6 +829,7 @@ func (t *target) applyPrefs(cfg bundle.ActiveConfig) {
 		prefs["themeSettings"] = cfg.ThemeSettings
 		prefs["privacyMode"] = cfg.PrivacyMode
 		prefs["taskNotifySound"] = cfg.TaskNotifySound
+		prefs["sendEffect"] = cfg.SendEffect
 		prefs["autoTheme"] = cfg.AutoTheme
 		prefs["prompts"] = cfg.Prompts
 	}

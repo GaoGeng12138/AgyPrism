@@ -49,6 +49,11 @@
       "type": "string",
       "description": "Optional label shown in Studio for this theme's clean-chat-layer toggle (e.g. hiding drifting foreground motifs in chat)."
     },
+    "sendEffect": {
+      "type": "string",
+      "enum": ["prism", "ink", "corona", "impasto", "seasons"],
+      "description": "Optional theme-paired animation preset played when the user sends a chat message (defaults to \"prism\")."
+    },
     "variants": {
       "type": "array",
       "description": "Optional list of theme variants (e.g. Spring/Summer/Autumn/Winter) displayed as selectable thumbnail cards in Studio.",
