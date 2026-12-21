@@ -388,6 +388,16 @@
     COOLDOWN_MS: 8000
   });
 
+  function formatWaitingTarget(raw) {
+    const t = String(raw || '').trim();
+    if (!t) return '';
+    const low = t.toLowerCase();
+    if (low === 'approval') return '操作审批';
+    if (low === 'answer') return '回答智能体提问';
+    if (low === 'run_command') return '命令执行 (run_command)';
+    return t;
+  }
+
   // 纯函数状态机：追踪长任务完成、等待审批与异常中断提醒，不依赖 DOM/window。
   function advanceTaskNotifyTracker(
     prev,
@@ -435,7 +445,7 @@
       if (canNotify && !waitUserNotified && waitedSec >= cfg.APPROVAL_WAIT_SEC) {
         waitUserNotified = true;
         lastNotifyMs = now;
-        const target = String(waitingFor || '').trim();
+        const target = formatWaitingTarget(waitingFor);
         event = {
           kind: 'approval',
           title: 'Antigravity 等待审批',

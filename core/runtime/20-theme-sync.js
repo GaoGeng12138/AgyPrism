@@ -196,10 +196,14 @@
   function applySceneQualityPref(v) {
     try { document.documentElement.setAttribute('data-ag-scene-quality', normalizeSceneQuality(v)); } catch (e) {}
   }
+  function applyAdaptivePowerPref(on) {
+    try { document.documentElement.setAttribute('data-ag-adaptive-power', on !== false ? 'on' : 'off'); } catch (e) {}
+  }
   if (MODULES.theme !== false) {
     applyDynamicBackgroundPref(boot.dynamicBackground !== false);
     applySceneResolutionPref(boot.sceneResolution);
     applySceneQualityPref(boot.sceneQuality);
+    applyAdaptivePowerPref(boot.adaptivePower !== false);
   }
   window.__ag_apply_scene_prefs = function (prefs) {
     if (!prefs || typeof prefs !== 'object') return;
@@ -214,6 +218,10 @@
     }
     if (typeof prefs.sceneQuality === 'string' && MODULES.theme !== false) {
       applySceneQualityPref(prefs.sceneQuality);
+    }
+    if (typeof prefs.adaptivePower === 'boolean' && MODULES.theme !== false) {
+      applyAdaptivePowerPref(prefs.adaptivePower);
+      backdropUpdated = true;
     }
     if (Object.prototype.hasOwnProperty.call(prefs, 'typography') && MODULES.theme !== false) {
       if (typeof window.__ag_apply_typography === 'function') {
@@ -696,6 +704,7 @@
         document.documentElement.removeAttribute('data-ag-dynamic-bg');
         document.documentElement.removeAttribute('data-ag-scene-res');
         document.documentElement.removeAttribute('data-ag-scene-quality');
+        document.documentElement.removeAttribute('data-ag-adaptive-power');
         document.documentElement.removeAttribute('data-ag-has-hole');
       } catch (e) {}
       clearSceneArtResidue();

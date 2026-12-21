@@ -146,6 +146,9 @@
       window.__ag_set_update_available(true);
     }
     ensureStylesAtEndOfHead();
+    if (!IS_SWARM_PLUGIN_FRAME && ENABLED && typeof window.__ag_maybe_play_intro === 'function') {
+      window.__ag_maybe_play_intro();
+    }
   }
 
   if (!document.body) {

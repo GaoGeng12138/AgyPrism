@@ -1644,6 +1644,9 @@
       const topTools = Array.isArray(brief && (isMonth ? brief.monthTools || brief.topTools : brief.topTools))
         ? (isMonth ? brief.monthTools || brief.topTools : brief.topTools)
         : [];
+      const topSkills = Array.isArray(brief && (isMonth ? brief.monthSkills || brief.topSkills : brief.topSkills))
+        ? (isMonth ? brief.monthSkills || brief.topSkills : brief.topSkills)
+        : [];
       const daily30 = Array.isArray(brief && brief.daily30) ? brief.daily30 : [];
       const families = getQuotaFamilies();
       const scopeTag = isMonth ? '近30天' : '今日';
@@ -1727,11 +1730,33 @@
             .join('');
         }
 
+        let skillsHtml = '<div class="ag-ho-empty">触发任意 Skill 后自动统计使用次数</div>';
+        if (topSkills.length) {
+          const maxS = topSkills[0].uses || 1;
+          skillsHtml = topSkills
+            .slice(0, 4)
+            .map((it) => {
+              const uses = Number(it.uses) || 0;
+              const pct = Math.max(6, Math.min(100, Math.round((uses / maxS) * 100)));
+              return (
+                `<div class="ag-ho-item">` +
+                `<div class="ag-ho-row"><span class="ag-ho-tname" title="${escQuotaText(it.name)}"><b class="ag-ho-tag is-skill">SKILL</b>${escQuotaText(it.name)}</span><span class="ag-ho-num">${uses} 次</span></div>` +
+                `<div class="ag-ho-bar"><i class="ag-ho-fill is-skill" style="width:${pct}%"></i></div>` +
+                `</div>`
+              );
+            })
+            .join('');
+        }
+        const totalSkillUses = Number(sum.skillUses) || topSkills.reduce((acc, it) => acc + (Number(it.uses) || 0), 0);
+
         bodyHtml =
           kpiHtml +
           heatmapHtml +
           `<div class="ag-ho-bento">` +
+          `<div class="ag-ho-stack">` +
           `<div class="ag-ho-box ag-ho-col"><div class="ag-ho-sub">${scopeTag}模型用量排名</div>${modelsHtml}</div>` +
+          `<div class="ag-ho-box ag-ho-col"><div class="ag-ho-sub">${scopeTag} Skills 使用排行${totalSkillUses > 0 ? ` · 共 ${totalSkillUses} 次` : ''}</div>${skillsHtml}</div>` +
+          `</div>` +
           `<div class="ag-ho-stack">` +
           `<div class="ag-ho-box ag-ho-col"><div class="ag-ho-sub">主力模型额度</div>${quotaHtml}</div>` +
           `<div class="ag-ho-box ag-ho-col"><div class="ag-ho-sub">MCP / 工具上下文 Top 3</div>${toolsHtml}</div>` +

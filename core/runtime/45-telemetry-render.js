@@ -224,6 +224,17 @@
     return html + '</div>';
   }
 
+  function tmCacheFreshText(health) {
+    if (!health || !health.cacheLastMs || !health.cacheTtlSec) return null;
+    const ttlMs = Math.max(30, tmNum(health.cacheTtlSec)) * 1000;
+    const remainMs = tmNum(health.cacheLastMs) + ttlMs - Date.now();
+    if (remainMs <= 0) {
+      return { warm: false, label: '缓存已冷却' };
+    }
+    const sec = Math.ceil(remainMs / 1000);
+    return { warm: true, label: '缓存保鲜 ~' + tmFmtShortSec(sec) };
+  }
+
   function renderDetailPanel(view) {
     const v = view || {};
     const last = v.last || {};
@@ -234,14 +245,25 @@
       (sess.calls > 1 && sess.ttftMed > 0 ? '中位 ' + tmFmtSec(sess.ttftMed) : '首轮调用') +
       (e2e > 0 ? ' · 端到端 ' + tmFmtTps(e2e) + '/s' : '');
     const health = v.health && typeof v.health === 'object' ? v.health : null;
-    const healthHtml =
-      health && health.level && health.level !== 'ok' && health.reason
-        ? '<div class="ag-mp-health" data-level="' +
-          tmEsc(health.level) +
-          '"><span class="ag-mp-hdot" aria-hidden="true"></span><span>' +
-          tmEsc(health.reason) +
-          '</span></div>'
-        : '';
+    const fresh = tmCacheFreshText(health);
+    const freshHtml = fresh
+      ? '<span class="ag-mp-ttl' + (fresh.warm ? ' is-warm' : ' is-cold') + '">' + tmEsc(fresh.label) + '</span>'
+      : '';
+    const healthText =
+      health && health.cacheMissDetail
+        ? '缓存失效归因：' + health.cacheMissDetail
+        : health && health.level && health.level !== 'ok' && health.reason
+          ? health.reason
+          : '';
+    const healthLevel =
+      health && health.level && health.level !== 'ok' ? health.level : health && health.cacheMissDetail ? 'warn' : '';
+    const healthHtml = healthText
+      ? '<div class="ag-mp-health" data-level="' +
+        tmEsc(healthLevel || 'warn') +
+        '"><span class="ag-mp-hdot" aria-hidden="true"></span><span>' +
+        tmEsc(healthText) +
+        '</span></div>'
+      : '';
 
     return (
       '<div class="ag-mp ag-mp-mini" data-mode="detail" data-level="' +
@@ -268,7 +290,9 @@
       healthHtml +
       '<div class="ag-mp-mini-foot"><span>' +
       tmEsc(footLeft) +
-      '</span></div>' +
+      '</span>' +
+      freshHtml +
+      '</div>' +
       '</div>'
     );
   }

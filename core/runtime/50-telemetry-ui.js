@@ -1945,18 +1945,33 @@
     if (!ev || !ev.title) return;
     playThemeAlertChime(ev.kind || 'done');
     let sentNative = false;
-    try {
-      if (typeof Notification === 'function' && Notification.permission === 'granted') {
-        const n = new Notification(ev.title, { body: ev.body || '', silent: false });
-        n.onclick = () => {
-          try {
-            window.focus();
-            n.close();
-          } catch (e) {}
-        };
+    // 优先经由 Go 侧车发送跨桌面原生 OS 通知（绕过浏览器权限限制，窗口最小化/切屏也可触达）
+    if (window.__ag_task_notify_desktop !== false && typeof window.__agNotifyDesktop === 'function') {
+      try {
+        window.__agNotifyDesktop(
+          JSON.stringify({
+            kind: ev.kind || 'done',
+            title: String(ev.title || ''),
+            body: String(ev.body || '')
+          })
+        );
         sentNative = true;
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
+    if (!sentNative) {
+      try {
+        if (typeof Notification === 'function' && Notification.permission === 'granted') {
+          const n = new Notification(ev.title, { body: ev.body || '', silent: false });
+          n.onclick = () => {
+            try {
+              window.focus();
+              n.close();
+            } catch (e) {}
+          };
+          sentNative = true;
+        }
+      } catch (e) {}
+    }
     if (!sentNative && document.body) {
       clearTaskAlertToast();
       const toast = document.createElement('div');

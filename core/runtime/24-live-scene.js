@@ -80,10 +80,34 @@
     }
     syncKitQuality();
 
+    let batteryCharging = true;
+    let batteryLevel = 1;
+    let batteryObj = null;
+    let batteryHandler = null;
+    let slowFrameStreak = 0;
+    let fpsThrottleUntil = 0;
+
+    function isAdaptivePowerOn() {
+      return attr(rootEl, 'data-ag-adaptive-power') !== 'off';
+    }
+
+    function getPowerSaverState() {
+      if (!isAdaptivePowerOn()) return 'off';
+      if (!batteryCharging && batteryLevel <= 0.25) return 'battery-low';
+      if (!batteryCharging) return 'battery';
+      if (fpsThrottleUntil > 0 && Date.now() < fpsThrottleUntil) return 'fps-throttle';
+      return 'off';
+    }
+
     function idleMs(m) {
       const v = typeof spec.idleMs === 'function' ? spec.idleMs(m, sceneQualityLevel) : spec.idleMs;
       const base = typeof v === 'number' && v > 0 ? v : 100;
-      return Math.max(16, Math.round(base * sceneQualityProfile.idleMul));
+      let ms = Math.max(16, Math.round(base * sceneQualityProfile.idleMul));
+      const ps = getPowerSaverState();
+      if (ps === 'battery' || ps === 'fps-throttle') {
+        ms = Math.min(600, Math.round(ms * 2));
+      }
+      return ms;
     }
 
     function activeMs() {
@@ -1866,7 +1890,8 @@
         act = 0; ptr.x = ptr.tx = 0.5; ptr.y = ptr.ty = 0.5;
       }
       const ptrActive = !curLayout.isResizing && useInt && (livePtr || act > 0 || !ptrSettled);
-      const isDyn = Boolean(livePrefs.dynamic && !livePrefs.reducedMotion);
+      const powerState = getPowerSaverState();
+      const isDyn = Boolean(livePrefs.dynamic && !livePrefs.reducedMotion && powerState !== 'battery-low');
       const wantSceneTick = isDyn && !STATIC_IDLE && !curLayout.isResizing;
       const budget = (transActive || ptrActive) ? activeMs() : idleMs(mode);
       const mustDraw = curLayout.isResizing
@@ -1875,8 +1900,19 @@
       let pending = false;
       try {
         if (mustDraw) {
+          const drawStart = clock();
           lastDraw = now;
           pending = !mainDraw(now, !curLayout.isResizing && (sceneDirty || ptrActive || wantSceneTick));
+          const drawCost = clock() - drawStart;
+          if (isAdaptivePowerOn() && drawCost > 48) {
+            slowFrameStreak++;
+            if (slowFrameStreak >= 8) {
+              fpsThrottleUntil = Date.now() + 30000;
+              slowFrameStreak = 0;
+            }
+          } else if (drawCost <= 32) {
+            slowFrameStreak = 0;
+          }
         }
       } catch (e) {
         glFailed = true;
@@ -2526,6 +2562,26 @@
             if (motionMql && typeof motionMql.addEventListener === 'function') motionMql.addEventListener('change', motionHandler);
           } catch (e) {}
         }
+        // 按需监听电池状态（不支持的环境静默跳过），离电低电量自动定格零 GPU 占用
+        if (win.navigator && typeof win.navigator.getBattery === 'function') {
+          try {
+            win.navigator.getBattery().then(function (bat) {
+              if (!mounted || !bat) return;
+              batteryObj = bat;
+              const syncBattery = function () {
+                batteryCharging = bat.charging !== false;
+                batteryLevel = typeof bat.level === 'number' && isFinite(bat.level) ? bat.level : 1;
+                if (mounted) requestSync();
+              };
+              batteryHandler = syncBattery;
+              syncBattery();
+              if (typeof bat.addEventListener === 'function') {
+                bat.addEventListener('chargingchange', syncBattery);
+                bat.addEventListener('levelchange', syncBattery);
+              }
+            }).catch(function () {});
+          } catch (e) {}
+        }
       }
       if (doc && typeof doc.addEventListener === 'function') {
         visibilityHandler = function () {
@@ -2585,6 +2641,15 @@
         try { motionMql.removeEventListener('change', motionHandler); } catch (e) {}
       }
       motionMql = motionHandler = null;
+      if (batteryObj && batteryHandler && typeof batteryObj.removeEventListener === 'function') {
+        try {
+          batteryObj.removeEventListener('chargingchange', batteryHandler);
+          batteryObj.removeEventListener('levelchange', batteryHandler);
+        } catch (e) {}
+      }
+      batteryObj = batteryHandler = null;
+      slowFrameStreak = 0;
+      fpsThrottleUntil = 0;
       if (visibilityHandler && doc && typeof doc.removeEventListener === 'function') {
         try { doc.removeEventListener('visibilitychange', visibilityHandler); } catch (e) {}
       }
@@ -2685,6 +2750,7 @@
         hasArt: Boolean(shown && hasBackend),
         dynamic: Boolean(livePrefs.dynamic),
         interactive: Boolean(livePrefs.interactive),
+        powerSaver: getPowerSaverState(),
         draws: drawCount,
         blockReason: lastBlockReason || null,
         error: lastError || null

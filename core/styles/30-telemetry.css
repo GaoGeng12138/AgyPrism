@@ -1321,6 +1321,11 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
   color: var(--ag-tt-accent, #6366f1);
 }
 
+.ag-ho-tag.is-skill {
+  background: color-mix(in srgb, var(--ag-tt-good, #10b981) 18%, transparent);
+  color: var(--ag-tt-good, #10b981);
+}
+
 .ag-ho-num {
   flex-shrink: 0;
   font-size: 10.5px;
@@ -1357,6 +1362,10 @@ div[data-ag-row-mode="middle"]:not(.ag-live-metrics-pill) > div:last-child {
 
 .ag-ho-fill.is-tool {
   background: var(--ag-tt-accent, #6366f1);
+}
+
+.ag-ho-fill.is-skill {
+  background: var(--ag-tt-good, #10b981);
 }
 
 .ag-ho-empty {
@@ -2373,4 +2382,33 @@ html[data-ag-theme-mode="light"] #ag-header-telemetry-btn.ag-header-telemetry-bt
 #ag-skill-health-tooltip .ag-sh-foot {
   border-top: 1px solid var(--ag-tt-hairline);
   padding: 7px 12px;
+}
+
+/* 缓存保鲜倒计时微标签 */
+.ag-mp-mini-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ag-mp-ttl {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  line-height: 1.25;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--ag-accent, var(--primary, currentColor)) 11%, transparent);
+  color: var(--ag-tt-ink-2, currentColor);
+}
+
+.ag-mp-ttl.is-warm {
+  background: color-mix(in srgb, var(--ag-c-cache, var(--success, #10b981)) 14%, transparent);
+  color: var(--ag-c-cache, var(--success, #10b981));
+}
+
+.ag-mp-ttl.is-cold {
+  background: color-mix(in srgb, var(--foreground, currentColor) 7%, transparent);
+  color: var(--ag-tt-ink-3, currentColor);
 }
