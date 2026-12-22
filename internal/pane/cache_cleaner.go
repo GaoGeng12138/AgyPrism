@@ -105,6 +105,7 @@ func dirSizeAndLatestMtime(root string) (int64, time.Time) {
 		return info.Size(), latest
 	}
 	var total int64
+	var fileLatest time.Time
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
@@ -119,14 +120,20 @@ func dirSizeAndLatestMtime(root string) (int64, time.Time) {
 		if err != nil {
 			return nil
 		}
-		if fi.ModTime().After(latest) {
-			latest = fi.ModTime()
-		}
 		if !d.IsDir() {
 			total += fi.Size()
+			if fi.ModTime().After(fileLatest) {
+				fileLatest = fi.ModTime()
+			}
+		} else if fi.ModTime().After(latest) {
+			latest = fi.ModTime()
 		}
 		return nil
 	})
+	// 优先以实际内容文件的最新修改时间为准，避免删除 scratch 等子目录刷新父目录 mtime 导致旧会话被误判为活跃
+	if !fileLatest.IsZero() {
+		return total, fileLatest
+	}
 	return total, latest
 }
 

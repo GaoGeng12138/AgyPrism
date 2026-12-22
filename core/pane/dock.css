@@ -1329,7 +1329,7 @@
 
 #ag-telemetry-dock .ag-dk-slim-tag {
   font-weight: 600;
-  color: var(--ag-tt-ink-1);
+  color: var(--ag-tt-ink);
 }
 
 #ag-telemetry-dock .ag-dk-slim-item.is-cache .ag-dk-slim-tag {

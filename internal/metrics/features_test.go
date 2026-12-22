@@ -150,7 +150,7 @@ func TestWireStepSkillExtraction(t *testing.T) {
 	s1.Metadata.ToolCall = &wireToolCall{
 		ID:            "call-1",
 		Name:          "read_file",
-		ArgumentsJSON: `{"Path":"C:\\Users\\Glris\\.gemini\\config\\skills\\code-optimizer\\SKILL.md"}`,
+		ArgumentsJSON: `{"Path":"C:\\Users\\alice\\.gemini\\config\\skills\\code-optimizer\\SKILL.md"}`,
 	}
 	info1 := s1.toStepInfo(0)
 	if len(info1.Skills) != 1 || info1.Skills[0].Name != "code-optimizer" || info1.Skills[0].CallID != "call-1" || info1.Skills[0].FromPlanner {
@@ -161,7 +161,7 @@ func TestWireStepSkillExtraction(t *testing.T) {
 	var s2 wireStep
 	s2.Type = "CORTEX_STEP_TYPE_VIEW_FILE"
 	s2.ViewFile = &wireFileTarget{
-		AbsolutePathURI: "file:///C:/Users/Glris/.gemini/config/plugins/agyprism/skills/agyprism/SKILL.md",
+		AbsolutePathURI: "file:///C:/Users/alice/.gemini/config/plugins/agyprism/skills/agyprism/SKILL.md",
 	}
 	info2 := s2.toStepInfo(0)
 	if len(info2.Skills) != 1 || info2.Skills[0].Name != "agyprism" {
