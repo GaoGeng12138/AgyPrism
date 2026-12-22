@@ -1,6 +1,10 @@
 package pane
 
-import "testing"
+import (
+	"os"
+	"runtime"
+	"testing"
+)
 
 func TestNormalizeAndSplitFontNames(t *testing.T) {
 	parts := splitFontDisplayParts("Microsoft YaHei & Microsoft YaHei UI (TrueType)")
@@ -24,6 +28,9 @@ func TestListSystemFontsReturnsNonEmpty(t *testing.T) {
 		t.Fatalf("count mismatch: %d vs %d", res.Count, len(res.Fonts))
 	}
 	if res.Count == 0 {
+		if runtime.GOOS == "linux" && os.Getenv("CI") != "" {
+			t.Skip("no system fonts installed on headless Linux CI runner")
+		}
 		t.Fatalf("expected at least one installed system font")
 	}
 }

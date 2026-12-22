@@ -34,4 +34,6 @@ jobs:
 
       - name: Run Go & JS tests
         shell: bash
-        run: go test ./cmd/agyprism/... ./internal/bundle/... ./internal/installer/... ./internal/updater/... ./internal/mcp/...
+        run: |
+          go test ./...
+          node --test tests/*.test.mjs
