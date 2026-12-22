@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.5.0)"
+        description: "Release tag (e.g. v0.7.3)"
         required: false
         type: string
 
@@ -15,8 +15,8 @@ permissions:
   contents: write
 
 jobs:
-  package-zips:
-    name: Build cross-platform packages
+  verify:
+    name: Pre-release checks & version gate
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -27,22 +27,63 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Resolve version
+      - name: Resolve & verify version consistency
         id: meta
         shell: bash
         run: |
-          VER=$(grep -E '^var Version = "' assets.go | sed -E 's/.*"([^"]+)".*/\1/')
+          set -euo pipefail
+          ASSETS_VER=$(grep -E '^var Version = "' assets.go | sed -E 's/.*"([^"]+)".*/\1/')
+          STUDIO_VER=$(grep -E "'[0-9]+\.[0-9]+\.[0-9]+';" core/studio/50-boot.js | head -n1 | sed -E "s/.*'([^']+)'.*/\1/")
+          ISS_VER=$(grep -E '#define AppVersion "' tools/windows-installer/AgyPrism.iss | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+
           TAG="${{ inputs.tag }}"
-          if [ -z "$TAG" ]; then
-            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-              TAG="${GITHUB_REF#refs/tags/}"
-              VER="${TAG#v}"
-            else
-              TAG="v${VER}"
-            fi
+          if [ -n "$TAG" ]; then
+            [[ "$TAG" == v* ]] || TAG="v${TAG}"
+            VER="${TAG#v}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            VER="${TAG#v}"
+          else
+            VER="${ASSETS_VER}"
+            TAG="v${VER}"
           fi
+
+          echo "Resolved tag=${TAG}, version=${VER} (assets.go=${ASSETS_VER}, studio=${STUDIO_VER}, iss=${ISS_VER})"
+          if [ "$VER" != "$ASSETS_VER" ] || [ "$VER" != "$STUDIO_VER" ] || [ "$VER" != "$ISS_VER" ]; then
+            echo "::error::Version mismatch! Expected ${VER}, got assets.go=${ASSETS_VER}, studio=${STUDIO_VER}, AgyPrism.iss=${ISS_VER}"
+            exit 1
+          fi
+
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Static checks & devtool tests
+        shell: bash
+        run: |
+          python3 dev.py check --require-node
+          python3 dev.py test-tools
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          check-latest: true
+          cache: true
+
+      - name: Run Go & Node tests
+        shell: bash
+        run: |
+          go test ./...
+          node --test tests/*.test.mjs
+
+  package-zips:
+    name: Build cross-platform packages
+    needs: [verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - uses: actions/setup-go@v5
         with:
@@ -61,7 +102,7 @@ jobs:
 
   windows-setup:
     name: Build Windows Setup.exe
-    needs: [package-zips]
+    needs: [verify]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -78,14 +119,21 @@ jobs:
       - name: Build agyprism.exe and compile Inno Setup installer
         shell: pwsh
         run: |
-          $ver = "${{ needs.package-zips.outputs.version }}"
+          $ErrorActionPreference = "Stop"
+          $ver = "${{ needs.verify.outputs.version }}"
           New-Item -ItemType Directory -Force -Path "target" | Out-Null
           go build -ldflags "-s -w -X github.com/GaoGeng12138/AgyPrism.Version=$ver" -o "target\agyprism-windows-amd64.exe" ./cmd/agyprism
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Ensure UTF-8 BOM for Inno Setup Chinese messages
           $issPath = "tools\windows-installer\AgyPrism.iss"
           $txt = Get-Content $issPath -Raw -Encoding UTF8
           [System.IO.File]::WriteAllText((Resolve-Path $issPath), $txt, (New-Object System.Text.UTF8Encoding($true)))
           iscc "/DAppVersion=$ver" $issPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setupExe = "target\AgyPrism-Setup-$ver-windows-x64.exe"
+          if (-not (Test-Path $setupExe) -or (Get-Item $setupExe).Length -le 0) {
+            throw "Expected Windows installer not produced: $setupExe"
+          }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -94,7 +142,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [package-zips, windows-setup]
+    needs: [verify, package-zips, windows-setup]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -108,25 +156,48 @@ jobs:
           name: windows-installer
           path: release-assets
 
-      - name: Update SHA256SUMS with Setup.exe
+      - name: Update & verify SHA256SUMS for all release assets
         shell: bash
         run: |
+          set -euo pipefail
+          VER="${{ needs.verify.outputs.version }}"
+          SETUP_EXE="AgyPrism-Setup-${VER}-windows-x64.exe"
           cd release-assets
-          for f in AgyPrism-Setup-*-windows-x64.exe; do
-            if [ -f "$f" ]; then
-              sha256sum "$f" >> SHA256SUMS
-            fi
-          done
+          if [ ! -s "$SETUP_EXE" ]; then
+            echo "::error::Missing Windows installer asset: $SETUP_EXE"
+            exit 1
+          fi
+          grep -v "  ${SETUP_EXE}$" SHA256SUMS > SHA256SUMS.tmp || true
+          mv SHA256SUMS.tmp SHA256SUMS
+          sha256sum "$SETUP_EXE" >> SHA256SUMS
+          sha256sum -c SHA256SUMS
           cat SHA256SUMS
 
-      - name: Create or update GitHub Release
+      - name: Create or update GitHub Release (atomic draft-then-publish)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ needs.package-zips.outputs.tag }}"
+          set -euo pipefail
+          TAG="${{ needs.verify.outputs.tag }}"
+          VER="${{ needs.verify.outputs.version }}"
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber --repo "${{ github.repository }}"
           else
-            gh release create "$TAG" release-assets/* --title "AgyPrism ${TAG}" --generate-notes --repo "${{ github.repository }}"
+            EXTRA_ARGS=()
+            LATEST_FLAG="--latest"
+            if [[ "$VER" == *-* ]]; then
+              EXTRA_ARGS+=(--prerelease)
+              LATEST_FLAG="--latest=false"
+            fi
+            gh release create "$TAG" release-assets/* \
+              --draft \
+              --title "AgyPrism ${TAG}" \
+              --generate-notes \
+              "${EXTRA_ARGS[@]}" \
+              --repo "${{ github.repository }}"
+            gh release edit "$TAG" \
+              --draft=false \
+              "$LATEST_FLAG" \
+              --repo "${{ github.repository }}"
           fi
