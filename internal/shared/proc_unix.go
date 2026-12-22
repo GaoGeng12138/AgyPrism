@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -103,34 +104,47 @@ func detachProcess(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }
 
-// WatchParentExit 监听父进程退出事件，当 PPID 变化或父进程消失时向 done 发送通知。
+// WatchParentExit 监听目标进程（通常为父进程）退出事件，当其消失时向 done 发送通知。
 func WatchParentExit(ppid int, done chan<- struct{}) func() {
 	if ppid <= 1 || done == nil {
 		return func() {}
 	}
+	watchSelfParent := os.Getppid() == ppid
+	isGone := func() bool {
+		if watchSelfParent && os.Getppid() != ppid {
+			return true
+		}
+		err := syscall.Kill(ppid, 0)
+		return err == syscall.ESRCH
+	}
 	stopCh := make(chan struct{})
 	finished := make(chan struct{})
+	var stopOnce sync.Once
 	go func() {
 		defer close(finished)
-		ticker := time.NewTicker(2 * time.Second)
+		ticker := time.NewTicker(250 * time.Millisecond)
 		defer ticker.Stop()
 		for {
-			if os.Getppid() != ppid {
-				select {
-				case done <- struct{}{}:
-				default:
-				}
-				return
-			}
 			select {
 			case <-stopCh:
 				return
 			case <-ticker.C:
+				if isGone() {
+					select {
+					case <-stopCh:
+						return
+					case done <- struct{}{}:
+					default:
+					}
+					return
+				}
 			}
 		}
 	}()
 	return func() {
-		close(stopCh)
+		stopOnce.Do(func() {
+			close(stopCh)
+		})
 		<-finished
 	}
 }
