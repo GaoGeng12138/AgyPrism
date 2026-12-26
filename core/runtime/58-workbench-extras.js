@@ -827,6 +827,11 @@
       }
       if (Object.prototype.hasOwnProperty.call(prefs, 'prompts') && Array.isArray(prefs.prompts)) {
         promptList = prefs.prompts;
+        const ppEl = document.getElementById(PALETTE_ID);
+        if (ppEl && ppEl.getAttribute('data-visible') === '1') {
+          const ppInput = ppEl.querySelector('.ag-pp-input');
+          renderPromptPaletteList(ppInput ? ppInput.value : '');
+        }
       }
       if (Object.prototype.hasOwnProperty.call(prefs, 'autoTheme') && prefs.autoTheme && typeof prefs.autoTheme === 'object') {
         autoThemeCfg = prefs.autoTheme;

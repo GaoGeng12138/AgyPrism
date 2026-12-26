@@ -2026,13 +2026,82 @@
 }
 
 .ag-st-pp-row {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   padding: 7px 9px;
   border-radius: 9px;
   background: var(--st-recessed);
+  transition: opacity 0.12s ease;
+}
+
+.ag-st-pp-row.is-dragging {
+  opacity: 0.45;
+}
+
+.ag-st-pp-row.is-drop-before::before,
+.ag-st-pp-row.is-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--st-accent);
+  pointer-events: none;
+}
+
+.ag-st-pp-row.is-drop-before::before {
+  top: -4px;
+}
+
+.ag-st-pp-row.is-drop-after::after {
+  bottom: -4px;
+}
+
+.ag-st-pp-handle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  color: var(--st-ink-3);
+  font-size: 13px;
+  letter-spacing: -1.5px;
+  line-height: 1;
+  opacity: 0.5;
+  cursor: grab;
+  user-select: none;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+
+.ag-st-pp-row:hover .ag-st-pp-handle:not(.is-disabled) {
+  opacity: 0.95;
+  color: var(--st-ink);
+}
+
+.ag-st-pp-row.is-dragging .ag-st-pp-handle {
+  cursor: grabbing;
+}
+
+.ag-st-pp-handle.is-disabled {
+  opacity: 0.22;
+  cursor: default;
+}
+
+.ag-st-pp-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ag-st-pp-move-btn {
+  min-width: 28px;
+  padding: 0 7px;
+  font-size: 12px;
 }
 
 .ag-st-pp-info {

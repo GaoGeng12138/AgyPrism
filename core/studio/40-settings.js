@@ -1299,19 +1299,51 @@
         ppListEl.innerHTML = '';
         for (let i = 0; i < prompts.length; i++) {
           const p = prompts[i];
+          const canReorder = !disabled && prompts.length > 1;
           const item = createEl('div', 'ag-st-pp-row');
+          item.setAttribute('data-pp-idx', String(i));
+          item.draggable = canReorder;
+
+          const handle = createEl('span', canReorder ? 'ag-st-pp-handle' : 'ag-st-pp-handle is-disabled', '⋮⋮');
+          handle.title = canReorder ? '拖拽调整顺序' : '';
+          handle.setAttribute('aria-hidden', 'true');
+
           const info = createEl('div', 'ag-st-pp-info');
           const top = createEl('div', 'ag-st-pp-title-line');
           top.appendChild(createEl('span', 'ag-st-row-label', p.title || '未命名'));
           if (p.trigger) top.appendChild(createEl('span', 'ag-st-pp-code', ';;' + p.trigger));
           info.appendChild(top);
           info.appendChild(createEl('div', 'ag-st-inline-note', String(p.content || '').slice(0, 72)));
+
+          const actions = createEl('div', 'ag-st-pp-actions');
+          const upBtn = createEl('button', 'ag-st-btn ag-st-pp-move-btn', '↑');
+          upBtn.type = 'button';
+          upBtn.title = '上移';
+          upBtn.setAttribute('aria-label', '上移');
+          upBtn.disabled = disabled || i === 0;
+          upBtn.setAttribute('data-pp-move-idx', String(i));
+          upBtn.setAttribute('data-pp-move-dir', '-1');
+
+          const downBtn = createEl('button', 'ag-st-btn ag-st-pp-move-btn', '↓');
+          downBtn.type = 'button';
+          downBtn.title = '下移';
+          downBtn.setAttribute('aria-label', '下移');
+          downBtn.disabled = disabled || i === prompts.length - 1;
+          downBtn.setAttribute('data-pp-move-idx', String(i));
+          downBtn.setAttribute('data-pp-move-dir', '1');
+
           const delBtn = createEl('button', 'ag-st-btn', '删除');
           delBtn.type = 'button';
           delBtn.disabled = disabled;
           delBtn.setAttribute('data-pp-del-idx', String(i));
+
+          actions.appendChild(upBtn);
+          actions.appendChild(downBtn);
+          actions.appendChild(delBtn);
+
+          item.appendChild(handle);
           item.appendChild(info);
-          item.appendChild(delBtn);
+          item.appendChild(actions);
           ppListEl.appendChild(item);
         }
       }

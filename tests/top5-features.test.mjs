@@ -152,3 +152,76 @@ test('paste chips classifies JSON, stack traces, logs, and respects line/char th
   assert.equal(api.classifyPastedText('2026-12-21 22:00:01 [INFO] server started').kind, 'log');
   assert.equal(api.classifyPastedText('export function demo() {\n  return 42;\n}').kind, 'code');
 });
+
+test('workbench prompt palette preserves custom order and re-renders on live prefs update', () => {
+  const attrs = new Map();
+  let paletteListHtml = '';
+  const paletteEl = {
+    attrs: new Map([['data-visible', '1']]),
+    getAttribute(k) {
+      return this.attrs.get(k) || '';
+    },
+    querySelector(sel) {
+      if (sel === '.ag-pp-list') {
+        return {
+          set innerHTML(v) {
+            paletteListHtml = v;
+          },
+          get innerHTML() {
+            return paletteListHtml;
+          }
+        };
+      }
+      if (sel === '.ag-pp-input') {
+        return { value: '' };
+      }
+      return null;
+    }
+  };
+  const ctx = {
+    boot: {
+      prompts: [
+        { id: 'a', title: '第一项', trigger: 'first', content: 'A' },
+        { id: 'b', title: '第二项', trigger: 'second', content: 'B' }
+      ]
+    },
+    MODULES: { theme: true, promptPalette: true },
+    SELECTORS: {},
+    window: {
+      __ag_cleanup_fns: [],
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    },
+    document: {
+      hidden: false,
+      title: '',
+      documentElement: {
+        setAttribute: (k, v) => attrs.set(k, v),
+        removeAttribute: (k) => attrs.delete(k),
+        getAttribute: (k) => attrs.get(k) || ''
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getElementById: (id) => (id === 'ag-prompt-palette' ? paletteEl : null),
+      querySelector: () => null
+    },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    setTimeout: () => 1,
+    clearTimeout: () => {}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(workbenchSrc, ctx);
+
+  ctx.window.__ag_apply_workbench_prefs({
+    prompts: [
+      { id: 'b', title: '第二项', trigger: 'second', content: 'B' },
+      { id: 'a', title: '第一项', trigger: 'first', content: 'A' }
+    ]
+  });
+
+  const idxB = paletteListHtml.indexOf('第二项');
+  const idxA = paletteListHtml.indexOf('第一项');
+  assert.ok(idxB >= 0 && idxA >= 0, 'both prompts should render');
+  assert.ok(idxB < idxA, 'reordered prompt should appear before the second one');
+});

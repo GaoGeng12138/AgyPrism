@@ -658,11 +658,36 @@
       });
     }
 
+    function reorderPrompts(list, fromIdx, toIdx) {
+      if (!Array.isArray(list)) return null;
+      if (fromIdx < 0 || fromIdx >= list.length || toIdx < 0 || toIdx >= list.length || fromIdx === toIdx) {
+        return null;
+      }
+      const next = list.slice();
+      const moved = next.splice(fromIdx, 1)[0];
+      next.splice(toIdx, 0, moved);
+      return next;
+    }
+
     const ppListEl = byId('ag-st-prompts-list');
     if (ppListEl) {
       ppListEl.addEventListener('click', (e) => {
+        if (!st.settingsLoaded) return;
+        const moveBtn = e.target && e.target.closest ? e.target.closest('[data-pp-move-idx]') : null;
+        if (moveBtn) {
+          const idx = Number(moveBtn.getAttribute('data-pp-move-idx'));
+          const dir = Number(moveBtn.getAttribute('data-pp-move-dir'));
+          const cur = Array.isArray(st.settings && st.settings.config && st.settings.config.prompts)
+            ? st.settings.config.prompts
+            : [];
+          const next = reorderPrompts(cur, idx, idx + dir);
+          if (next) {
+            saveSettingsPatch({ prompts: next });
+          }
+          return;
+        }
         const btn = e.target && e.target.closest ? e.target.closest('[data-pp-del-idx]') : null;
-        if (!btn || !st.settingsLoaded) return;
+        if (!btn) return;
         const idx = Number(btn.getAttribute('data-pp-del-idx'));
         const cur = Array.isArray(st.settings && st.settings.config && st.settings.config.prompts)
           ? st.settings.config.prompts.slice()
@@ -673,6 +698,107 @@
             if (ok !== false) showToast('已删除快捷提示词', false);
           });
         }
+      });
+
+      let ppDragIdx = -1;
+      let ppDropRow = null;
+      let ppDropAfter = false;
+
+      function clearPpDragIndicator() {
+        if (ppDropRow) {
+          ppDropRow.classList.remove('is-drop-before', 'is-drop-after');
+          ppDropRow = null;
+          ppDropAfter = false;
+        }
+      }
+
+      function clearPpDragState() {
+        clearPpDragIndicator();
+        ppDragIdx = -1;
+        const dragging = ppListEl.querySelector('.ag-st-pp-row.is-dragging');
+        if (dragging) dragging.classList.remove('is-dragging');
+      }
+
+      ppListEl.addEventListener('dragstart', (e) => {
+        if (!st.settingsLoaded) {
+          e.preventDefault();
+          return;
+        }
+        if (e.target && e.target.closest && e.target.closest('button')) {
+          e.preventDefault();
+          return;
+        }
+        const row = e.target && e.target.closest ? e.target.closest('.ag-st-pp-row[data-pp-idx]') : null;
+        if (!row || !row.draggable) return;
+        const idx = Number(row.getAttribute('data-pp-idx'));
+        if (!Number.isInteger(idx) || idx < 0) return;
+        ppDragIdx = idx;
+        row.classList.add('is-dragging');
+        try {
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(idx));
+          }
+        } catch (err) {}
+      });
+
+      ppListEl.addEventListener('dragover', (e) => {
+        if (ppDragIdx < 0) return;
+        e.preventDefault();
+        try {
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        } catch (err) {}
+        const row = e.target && e.target.closest ? e.target.closest('.ag-st-pp-row[data-pp-idx]') : null;
+        if (!row) return;
+        const targetIdx = Number(row.getAttribute('data-pp-idx'));
+        if (targetIdx === ppDragIdx) {
+          clearPpDragIndicator();
+          return;
+        }
+        const rect = row.getBoundingClientRect();
+        const after = e.clientY > rect.top + rect.height / 2;
+        if (ppDropRow !== row || ppDropAfter !== after) {
+          clearPpDragIndicator();
+          ppDropRow = row;
+          ppDropAfter = after;
+          row.classList.add(after ? 'is-drop-after' : 'is-drop-before');
+        }
+      });
+
+      ppListEl.addEventListener('dragleave', (e) => {
+        if (ppDragIdx < 0) return;
+        if (!e.relatedTarget || !ppListEl.contains(e.relatedTarget)) {
+          clearPpDragIndicator();
+        }
+      });
+
+      ppListEl.addEventListener('drop', (e) => {
+        if (ppDragIdx < 0) return;
+        e.preventDefault();
+        const fromIdx = ppDragIdx;
+        const row = (e.target && e.target.closest ? e.target.closest('.ag-st-pp-row[data-pp-idx]') : null) || ppDropRow;
+        let after = ppDropAfter;
+        if (row && row !== ppDropRow) {
+          const rect = row.getBoundingClientRect();
+          after = e.clientY > rect.top + rect.height / 2;
+        }
+        clearPpDragState();
+        if (!row || !st.settingsLoaded) return;
+        const rawTargetIdx = Number(row.getAttribute('data-pp-idx'));
+        if (!Number.isInteger(rawTargetIdx) || rawTargetIdx < 0) return;
+        const cur = Array.isArray(st.settings && st.settings.config && st.settings.config.prompts)
+          ? st.settings.config.prompts
+          : [];
+        const insertAt = after ? rawTargetIdx + 1 : rawTargetIdx;
+        const toIdx = Math.max(0, Math.min(cur.length - 1, insertAt > fromIdx ? insertAt - 1 : insertAt));
+        const next = reorderPrompts(cur, fromIdx, toIdx);
+        if (next) {
+          saveSettingsPatch({ prompts: next });
+        }
+      });
+
+      ppListEl.addEventListener('dragend', () => {
+        clearPpDragState();
       });
     }
     const ppAddBtn = byId('ag-st-pp-add-btn');
