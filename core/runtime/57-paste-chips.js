@@ -19,7 +19,27 @@
     let chips = [];
     let chipSeq = 1;
     let flushing = false;
+    let bypassPaste = false;
+    let disposed = false;
     let lastAnchorEditor = null;
+    const pendingTimers = new Set();
+
+    function scheduleTimer(fn, ms) {
+      const id = setTimeout(() => {
+        pendingTimers.delete(id);
+        if (disposed) return;
+        fn();
+      }, ms);
+      pendingTimers.add(id);
+      return id;
+    }
+
+    function clearPendingTimers() {
+      for (const id of pendingTimers) {
+        clearTimeout(id);
+      }
+      pendingTimers.clear();
+    }
 
     function escapeHtml(raw) {
       return String(raw == null ? '' : raw)
@@ -106,37 +126,163 @@
       return false;
     }
 
+    function getInputBoxId() {
+      return (typeof SELECTORS === 'object' && SELECTORS && SELECTORS.inputBoxId) || 'antigravity.agentSidePanelInputBox';
+    }
+
     function isComposerEditor(el) {
       if (!el || el.nodeType !== 1) return false;
       if (el.closest && el.closest('#ag-prompt-palette, #ag-quick-palette, #ag-paste-chip-preview')) return false;
       const isEd = el.tagName === 'TEXTAREA' || el.isContentEditable;
       if (!isEd) return false;
-      const box = document.getElementById(
-        (typeof SELECTORS === 'object' && SELECTORS && SELECTORS.inputBoxId) || 'antigravity.agentSidePanelInputBox'
-      );
+      const boxId = getInputBoxId();
+      if (el.closest && el.closest('[id="' + boxId + '"], [data-testid="agent-input-box"], [data-testid="side-question-tab-composer"]')) {
+        return true;
+      }
+      const box = document.getElementById(boxId);
       if (box && box.contains(el)) return true;
       if (el.getAttribute && el.getAttribute('data-lexical-editor') === 'true') return true;
       return false;
     }
 
-    function findComposerEditor() {
+    function findComposerEditor(preferred) {
+      if (preferred && preferred.isConnected && isComposerEditor(preferred)) return preferred;
       if (lastAnchorEditor && lastAnchorEditor.isConnected) return lastAnchorEditor;
-      const box = document.getElementById(
-        (typeof SELECTORS === 'object' && SELECTORS && SELECTORS.inputBoxId) || 'antigravity.agentSidePanelInputBox'
-      );
+      const active = document.activeElement;
+      if (active && isComposerEditor(active)) return active;
+      const box = document.getElementById(getInputBoxId());
       if (box) {
-        const ed = box.querySelector('[contenteditable="true"], textarea');
+        const ed = box.querySelector('[data-lexical-editor="true"], [contenteditable="true"], textarea');
         if (ed) return ed;
       }
       return document.querySelector('[data-lexical-editor="true"], [contenteditable="true"]');
     }
 
-    function findInputBoxContainer(editor) {
-      const box = document.getElementById(
-        (typeof SELECTORS === 'object' && SELECTORS && SELECTORS.inputBoxId) || 'antigravity.agentSidePanelInputBox'
-      );
+    function findInputBoxContainer(anchor) {
+      const boxId = getInputBoxId();
+      if (anchor && anchor.closest) {
+        const nearest = anchor.closest('[id="' + boxId + '"], [data-testid="agent-input-box"], [data-testid="side-question-tab-composer"]');
+        if (nearest) return nearest;
+      }
+      const box = document.getElementById(boxId);
       if (box) return box;
-      return editor && editor.parentElement ? editor.parentElement : null;
+      return anchor && anchor.parentElement ? anchor.parentElement : null;
+    }
+
+    function readEditorText(editor) {
+      if (!editor) return '';
+      if (editor.tagName === 'TEXTAREA' || editor.tagName === 'INPUT') {
+        return String(editor.value || '');
+      }
+      return String(editor.innerText != null ? editor.innerText : editor.textContent || '').replace(/[\u200B\uFEFF]/g, '');
+    }
+
+    function normalizeForCheck(raw) {
+      return String(raw || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function hasInsertedText(editor, beforeLen, rawInserted) {
+      const after = readEditorText(editor);
+      const minDelta = Math.max(1, Math.min(String(rawInserted || '').length, 16));
+      if (after.length < beforeLen + minDelta) return false;
+      const probe = normalizeForCheck(rawInserted).slice(0, 32);
+      if (!probe) return true;
+      return normalizeForCheck(after).includes(probe);
+    }
+
+    function placeCaretAtEnd(editor) {
+      if (!editor) return;
+      try {
+        if (typeof editor.focus === 'function') editor.focus();
+        const sel = window.getSelection ? window.getSelection() : null;
+        if (!sel || typeof document.createRange !== 'function') return;
+        const range = document.createRange();
+        // 定位到最后一个文本节点末尾，避免落在根元素边界导致 Lexical 选区无法映射
+        let lastText = null;
+        if (typeof document.createTreeWalker === 'function' && typeof NodeFilter !== 'undefined') {
+          const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
+          let n = walker.nextNode();
+          while (n) {
+            lastText = n;
+            n = walker.nextNode();
+          }
+        }
+        if (lastText) {
+          range.setStart(lastText, lastText.nodeValue ? lastText.nodeValue.length : 0);
+          range.collapse(true);
+        } else {
+          range.selectNodeContents(editor);
+          range.collapse(false);
+        }
+        sel.removeAllRanges();
+        sel.addRange(range);
+      } catch (e) {}
+    }
+
+    function setNativeInputValue(editor, nextVal) {
+      const proto = Object.getPrototypeOf(editor);
+      const setter = proto && Object.getOwnPropertyDescriptor(proto, 'value') && Object.getOwnPropertyDescriptor(proto, 'value').set;
+      if (setter) setter.call(editor, nextVal);
+      else editor.value = nextVal;
+      const pos = nextVal.length;
+      if (typeof editor.setSelectionRange === 'function') {
+        editor.setSelectionRange(pos, pos);
+      }
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function trySyntheticPaste(editor, payload) {
+      if (typeof ClipboardEvent !== 'function' || typeof DataTransfer !== 'function') return false;
+      try {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', payload);
+        const ev = new ClipboardEvent('paste', {
+          clipboardData: dt,
+          bubbles: true,
+          cancelable: true
+        });
+        bypassPaste = true;
+        try {
+          editor.dispatchEvent(ev);
+        } finally {
+          bypassPaste = false;
+        }
+        return Boolean(ev.defaultPrevented);
+      } catch (e) {
+        bypassPaste = false;
+        return false;
+      }
+    }
+
+    function tryExecCommandInsert(editor, payload) {
+      try {
+        if (typeof document.execCommand === 'function') {
+          return Boolean(document.execCommand('insertText', false, payload));
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    function tryBeforeInputInsert(editor, payload) {
+      if (typeof InputEvent !== 'function') return false;
+      try {
+        const opts = {
+          inputType: 'insertFromPaste',
+          data: payload,
+          bubbles: true,
+          cancelable: true
+        };
+        if (typeof DataTransfer === 'function') {
+          const dt = new DataTransfer();
+          dt.setData('text/plain', payload);
+          opts.dataTransfer = dt;
+        }
+        const ev = new InputEvent('beforeinput', opts);
+        editor.dispatchEvent(ev);
+        return Boolean(ev.defaultPrevented);
+      } catch (e) {
+        return false;
+      }
     }
 
     function closePreview() {
@@ -154,33 +300,20 @@
     function insertTextIntoEditor(editor, text) {
       if (!editor || !text) return false;
       try {
-        editor.focus();
         if (editor.tagName === 'TEXTAREA' || editor.tagName === 'INPUT') {
+          editor.focus();
           const val = editor.value || '';
           const sep = val && !val.endsWith('\n') ? '\n' : '';
-          editor.value = val + sep + text;
-          const pos = editor.value.length;
-          if (typeof editor.setSelectionRange === 'function') {
-            editor.setSelectionRange(pos, pos);
-          }
-          editor.dispatchEvent(new Event('input', { bubbles: true }));
+          setNativeInputValue(editor, val + sep + text);
           return true;
         }
-        // ContentEditable / Lexical：将光标移到末尾再执行 insertText，确保触发框架内部状态更新
-        const sel = window.getSelection ? window.getSelection() : null;
-        if (sel && document.createRange) {
-          const range = document.createRange();
-          range.selectNodeContents(editor);
-          range.collapse(false);
-          sel.removeAllRanges();
-          sel.addRange(range);
-        }
-        const curText = String(editor.innerText || editor.textContent || '').replace(/[\u200B\uFEFF]/g, '');
+        placeCaretAtEnd(editor);
+        const curText = readEditorText(editor);
         const payload = curText.trim().length > 0 ? '\n' + text : text;
-        if (typeof document.execCommand === 'function') {
-          document.execCommand('insertText', false, payload);
-          return true;
-        }
+        // 优先走原生 paste 事件，确保 Lexical PASTE_COMMAND 原子写入内部 EditorState
+        if (trySyntheticPaste(editor, payload)) return true;
+        if (tryExecCommandInsert(editor, payload)) return true;
+        if (tryBeforeInputInsert(editor, payload)) return true;
       } catch (e) {}
       return false;
     }
@@ -285,48 +418,129 @@
       bar.innerHTML = html;
     }
 
-    function flushChipsAndReplay(replayFn) {
+    function flushChipsAndReplay(editorHint, replayFn) {
+      if (typeof editorHint === 'function') {
+        replayFn = editorHint;
+        editorHint = null;
+      }
       if (chips.length === 0 || flushing) return false;
-      const ed = findComposerEditor();
+      const ed = findComposerEditor(editorHint);
       if (!ed) return false;
       flushing = true;
       const merged = chips.map((c) => c.text).join('\n\n');
-      chips = [];
-      closePreview();
-      removeBarIfEmpty();
-      insertTextIntoEditor(ed, merged);
-      setTimeout(() => {
+      const curText = readEditorText(ed);
+      const beforeLen = curText.length;
+      const payload = curText.trim().length > 0 ? '\n' + merged : merged;
+
+      const finishAndReplay = () => {
+        chips = [];
+        closePreview();
+        removeBarIfEmpty();
+        scheduleTimer(() => {
+          try {
+            if (typeof replayFn === 'function') replayFn(ed);
+          } finally {
+            scheduleTimer(() => { flushing = false; }, 80);
+          }
+        }, 32);
+      };
+
+      const abortWithoutLoss = () => {
+        // 写入未生效时绝不丢弃芯片，也不发出不完整消息
+        flushing = false;
+      };
+
+      if (ed.tagName === 'TEXTAREA' || ed.tagName === 'INPUT') {
         try {
-          if (typeof replayFn === 'function') replayFn(ed);
-        } finally {
-          setTimeout(() => { flushing = false; }, 60);
-        }
-      }, 24);
+          ed.focus();
+          const val = ed.value || '';
+          const sep = val && !val.endsWith('\n') ? '\n' : '';
+          setNativeInputValue(ed, val + sep + merged);
+          if (hasInsertedText(ed, beforeLen, merged)) {
+            finishAndReplay();
+            return true;
+          }
+        } catch (e) {}
+        abortWithoutLoss();
+        return false;
+      }
+
+      const wasFocused = document.activeElement === ed || (ed.contains && ed.contains(document.activeElement));
+      placeCaretAtEnd(ed);
+
+      const attemptStrategies = () => {
+        // 策略 1：合成 paste 事件触发 Lexical 原生 PASTE_COMMAND
+        trySyntheticPaste(ed, payload);
+        scheduleTimer(() => {
+          if (hasInsertedText(ed, beforeLen, merged)) {
+            finishAndReplay();
+            return;
+          }
+          // 策略 2：回退 execCommand('insertText')（兼容普通 contenteditable）
+          placeCaretAtEnd(ed);
+          tryExecCommandInsert(ed, payload);
+          scheduleTimer(() => {
+            if (hasInsertedText(ed, beforeLen, merged)) {
+              finishAndReplay();
+              return;
+            }
+            // 策略 3：回退 beforeinput(insertFromPaste)
+            placeCaretAtEnd(ed);
+            tryBeforeInputInsert(ed, payload);
+            scheduleTimer(() => {
+              if (hasInsertedText(ed, beforeLen, merged)) {
+                finishAndReplay();
+                return;
+              }
+              abortWithoutLoss();
+            }, 24);
+          }, 24);
+        }, 24);
+      };
+
+      // 点击发送按钮会先使编辑器失焦，留一帧让 Lexical 同步 focus 与 selectionchange
+      if (wasFocused) {
+        attemptStrategies();
+      } else {
+        scheduleTimer(attemptStrategies, 16);
+      }
       return true;
     }
 
     function isSendButton(target) {
       if (!target || !target.closest) return null;
-      const btn = target.closest('button');
+      const btn = target.closest('button, [role="button"]');
       if (!btn || btn.disabled || btn.getAttribute('aria-disabled') === 'true') return null;
       if (btn.closest('#ag-prompt-palette, #ag-quick-palette, #ag-paste-chips-bar, #ag-paste-chip-preview')) return null;
       const meta = (
         (btn.getAttribute('aria-label') || '') + ' ' +
         (btn.getAttribute('title') || '') + ' ' +
         (btn.getAttribute('data-testid') || '') + ' ' +
+        (btn.getAttribute('data-tooltip-id') || '') + ' ' +
         (btn.textContent || '')
       ).toLowerCase();
       if (/\b(stop|cancel|abort|pause)\b|停止|取消/.test(meta)) return null;
-      const box = document.getElementById(
-        (typeof SELECTORS === 'object' && SELECTORS && SELECTORS.inputBoxId) || 'antigravity.agentSidePanelInputBox'
-      );
-      if (btn.type === 'submit' && box && box.contains(btn)) return btn;
-      if (/\b(send|submit)\b|发送/.test(meta)) return btn;
+      if (btn.matches && btn.matches('[data-testid="input-cancel-button"], [data-testid="stop-button"], [data-testid="cancel-button"], [data-ag-icon="stop"]')) {
+        return null;
+      }
+      if (
+        (btn.matches && btn.matches('button[data-testid="send-button"], button[data-testid="input-send-button"], .agy-send-button, [data-ag-icon="send"]')) ||
+        (btn.querySelector && btn.querySelector('[data-ag-icon="send"]'))
+      ) {
+        return btn;
+      }
+      const boxId = getInputBoxId();
+      const box =
+        (btn.closest && btn.closest('[id="' + boxId + '"], [data-testid="agent-input-box"], [data-testid="side-question-tab-composer"]')) ||
+        document.getElementById(boxId);
+      const inBox = Boolean(box && box.contains(btn));
+      if (btn.type === 'submit' && inBox) return btn;
+      if (/\b(send|submit)\b|发送/.test(meta) && (inBox || /send-button|input-send-button/.test(meta))) return btn;
       return null;
     }
 
     const onPaste = (e) => {
-      if (!enabled || !e || !e.clipboardData) return;
+      if (!enabled || flushing || bypassPaste || !e || !e.clipboardData) return;
       // 有文件/图片时完全放行给原生处理
       if (e.clipboardData.files && e.clipboardData.files.length > 0) return;
       const target = e.target;
@@ -364,7 +578,7 @@
         closePreview();
         return;
       }
-      if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.keyCode === 229) {
+      if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.isComposing || e.keyCode === 229) {
         return;
       }
       const editor = isComposerEditor(e.target)
@@ -375,8 +589,19 @@
       if (!editor || !isComposerEditor(editor)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      flushChipsAndReplay((ed) => {
-        ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+      const enterOpts = {
+        key: 'Enter',
+        code: 'Enter',
+        keyCode: 13,
+        which: 13,
+        ctrlKey: Boolean(e.ctrlKey),
+        metaKey: Boolean(e.metaKey),
+        bubbles: true,
+        cancelable: true
+      };
+      flushChipsAndReplay(editor, (ed) => {
+        if (document.activeElement !== ed && typeof ed.focus === 'function') ed.focus();
+        ed.dispatchEvent(new KeyboardEvent('keydown', enterOpts));
       });
     };
 
@@ -390,8 +615,18 @@
       if (!btn) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      flushChipsAndReplay(() => {
-        if (btn && btn.isConnected) btn.click();
+      const box = findInputBoxContainer(btn);
+      const ed = (box && box.querySelector('[data-lexical-editor="true"], [contenteditable="true"], textarea')) || findComposerEditor();
+      flushChipsAndReplay(ed, (flushedEd) => {
+        if (btn && btn.isConnected && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true') {
+          btn.click();
+          return;
+        }
+        const fallbackEd = findComposerEditor(flushedEd);
+        if (fallbackEd) {
+          if (typeof fallbackEd.focus === 'function') fallbackEd.focus();
+          fallbackEd.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+        }
       });
     };
 
@@ -402,6 +637,8 @@
     window.__ag_paste_chips_api = {
       classifyPastedText,
       shouldFoldPaste,
+      isSendButton,
+      getChipsCount: () => chips.length,
       setEnabled: (on) => {
         enabled = Boolean(on);
         window.__ag_paste_chips_enabled = enabled;
@@ -416,10 +653,14 @@
     };
 
     window.__ag_cleanup_paste_chips = function () {
+      disposed = true;
+      clearPendingTimers();
       document.removeEventListener('paste', onPaste, true);
       window.removeEventListener('keydown', onKeydown, true);
       document.removeEventListener('click', onClick, true);
       chips = [];
+      flushing = false;
+      bypassPaste = false;
       lastAnchorEditor = null;
       closePreview();
       const bar = document.getElementById(BAR_ID);

@@ -225,3 +225,242 @@ test('workbench prompt palette preserves custom order and re-renders on live pre
   assert.ok(idxB >= 0 && idxA >= 0, 'both prompts should render');
   assert.ok(idxB < idxA, 'reordered prompt should appear before the second one');
 });
+
+test('paste chips flushes into Lexical via synthetic paste before replaying Enter and detects Antigravity send buttons', () => {
+  const pasteSrc = fs.readFileSync(path.resolve('core/runtime/57-paste-chips.js'), 'utf8');
+  const docListeners = new Map();
+  const winListeners = new Map();
+  const timers = [];
+  let timerSeq = 1;
+
+  function flushTimers(maxSteps = 20) {
+    let steps = 0;
+    while (timers.length > 0 && steps < maxSteps) {
+      const next = timers.shift();
+      if (!next.cancelled) next.fn();
+      steps++;
+    }
+  }
+
+  const barEl = {
+    id: 'ag-paste-chips-bar',
+    innerHTML: '',
+    removed: false,
+    setAttribute() {},
+    addEventListener() {},
+    remove() {
+      this.removed = true;
+    }
+  };
+  let barInserted = false;
+  const sentPayloads = [];
+  let acceptSyntheticPaste = true;
+
+  const editorEl = {
+    nodeType: 1,
+    tagName: 'DIV',
+    isContentEditable: true,
+    isConnected: true,
+    innerText: '直接把改好的 发给我吧',
+    textContent: '直接把改好的 发给我吧',
+    getAttribute(k) {
+      return k === 'data-lexical-editor' ? 'true' : '';
+    },
+    closest() {
+      return null;
+    },
+    contains() {
+      return false;
+    },
+    focus() {},
+    dispatchEvent(ev) {
+      if (ev.type === 'paste' && acceptSyntheticPaste) {
+        const text = ev.clipboardData.getData('text/plain');
+        this.innerText += text;
+        this.textContent = this.innerText;
+        ev.preventDefault();
+      } else if (ev.type === 'keydown' && ev.key === 'Enter') {
+        sentPayloads.push(this.innerText);
+      }
+      return !ev.defaultPrevented;
+    }
+  };
+
+  const boxEl = {
+    id: 'antigravity.agentSidePanelInputBox',
+    contains(el) {
+      return el === editorEl || (barInserted && el === barEl);
+    },
+    insertBefore() {
+      barInserted = true;
+    },
+    querySelector() {
+      return editorEl;
+    }
+  };
+
+  class MockDataTransfer {
+    constructor() {
+      this._data = new Map();
+    }
+    setData(type, val) {
+      this._data.set(type, String(val));
+    }
+    getData(type) {
+      return this._data.get(type) || '';
+    }
+  }
+
+  class MockClipboardEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      this.clipboardData = init.clipboardData;
+      this.bubbles = Boolean(init.bubbles);
+      this.cancelable = Boolean(init.cancelable);
+      this.defaultPrevented = false;
+    }
+    preventDefault() {
+      this.defaultPrevented = true;
+    }
+  }
+
+  class MockKeyboardEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      Object.assign(this, init);
+      this.defaultPrevented = false;
+    }
+    preventDefault() {
+      this.defaultPrevented = true;
+    }
+  }
+
+  const ctx = {
+    SELECTORS: { inputBoxId: 'antigravity.agentSidePanelInputBox' },
+    DataTransfer: MockDataTransfer,
+    ClipboardEvent: MockClipboardEvent,
+    KeyboardEvent: MockKeyboardEvent,
+    setTimeout(fn) {
+      const entry = { id: timerSeq++, fn, cancelled: false };
+      timers.push(entry);
+      return entry.id;
+    },
+    clearTimeout(id) {
+      const item = timers.find((t) => t.id === id);
+      if (item) item.cancelled = true;
+    },
+    window: {
+      __ag_cleanup_fns: [],
+      getSelection: () => ({ removeAllRanges() {}, addRange() {} }),
+      addEventListener(type, fn) {
+        winListeners.set(type, fn);
+      },
+      removeEventListener(type) {
+        winListeners.delete(type);
+      }
+    },
+    document: {
+      activeElement: editorEl,
+      addEventListener(type, fn) {
+        docListeners.set(type, fn);
+      },
+      removeEventListener(type) {
+        docListeners.delete(type);
+      },
+      getElementById(id) {
+        if (id === 'antigravity.agentSidePanelInputBox') return boxEl;
+        if (id === 'ag-paste-chips-bar' && barInserted && !barEl.removed) return barEl;
+        return null;
+      },
+      createElement() {
+        return barEl;
+      },
+      createRange: () => ({
+        selectNodeContents() {},
+        collapse() {},
+        setStart() {}
+      }),
+      querySelector: () => editorEl,
+      // 模拟 execCommand 失效的场景，确保仍能通过合成 paste 写入 Lexical
+      execCommand: () => false
+    }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(pasteSrc, ctx);
+
+  const api = ctx.window.__ag_paste_chips_api;
+  const bigJson = JSON.stringify({ items: Array.from({ length: 40 }, (_, i) => ({ id: i, name: 'item_' + i })) });
+  assert.ok(bigJson.length > 600);
+
+  // 1. 粘贴长 JSON -> 折叠为芯片
+  let pastePrevented = false;
+  docListeners.get('paste')({
+    target: editorEl,
+    clipboardData: { files: [], getData: () => bigJson },
+    preventDefault() {
+      pastePrevented = true;
+    },
+    stopPropagation() {}
+  });
+  assert.equal(pastePrevented, true);
+  assert.equal(api.getChipsCount(), 1);
+
+  // 2. 按 Enter -> 拦截并先通过合成 paste 写入全文，再重放 Enter 发送
+  let keyPrevented = false;
+  winListeners.get('keydown')({
+    key: 'Enter',
+    target: editorEl,
+    preventDefault() {
+      keyPrevented = true;
+    },
+    stopImmediatePropagation() {}
+  });
+  assert.equal(keyPrevented, true);
+  flushTimers();
+
+  assert.equal(api.getChipsCount(), 0);
+  assert.equal(sentPayloads.length, 1);
+  assert.ok(sentPayloads[0].includes('直接把改好的 发给我吧'));
+  assert.ok(sentPayloads[0].includes(bigJson));
+
+  // 3. 当所有写入方式都未生效时，绝不丢弃芯片也不发送残缺消息
+  acceptSyntheticPaste = false;
+  editorEl.innerText = '再来一次';
+  editorEl.textContent = '再来一次';
+  docListeners.get('paste')({
+    target: editorEl,
+    clipboardData: { files: [], getData: () => bigJson },
+    preventDefault() {},
+    stopPropagation() {}
+  });
+  assert.equal(api.getChipsCount(), 1);
+  winListeners.get('keydown')({
+    key: 'Enter',
+    target: editorEl,
+    preventDefault() {},
+    stopImmediatePropagation() {}
+  });
+  flushTimers();
+  assert.equal(api.getChipsCount(), 1, 'chip must remain if editor insertion failed');
+  assert.equal(sentPayloads.length, 1, 'must not send incomplete message when insertion failed');
+
+  // 4. 发送按钮识别：覆盖 .agy-send-button、data-tooltip-id 与停止按钮排除
+  const makeBtn = (attrs = {}, cls = '') => ({
+    disabled: false,
+    type: 'button',
+    textContent: '',
+    getAttribute: (k) => attrs[k] || '',
+    closest: function (sel) {
+      if (sel.includes('button')) return this;
+      return null;
+    },
+    matches: (sel) => (cls && sel.includes('.' + cls)) || (attrs['data-testid'] && sel.includes(attrs['data-testid'])),
+    querySelector: () => null
+  });
+  const agySendBtn = makeBtn({}, 'agy-send-button');
+  const tooltipSendBtn = makeBtn({ 'data-tooltip-id': 'input-send-button-send-tooltip' });
+  const cancelBtn = makeBtn({ 'data-tooltip-id': 'input-send-button-cancel-tooltip' });
+  assert.equal(api.isSendButton(agySendBtn), agySendBtn);
+  assert.equal(api.isSendButton(tooltipSendBtn), tooltipSendBtn);
+  assert.equal(api.isSendButton(cancelBtn), null);
+});
