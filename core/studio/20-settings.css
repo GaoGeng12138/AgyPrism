@@ -2066,7 +2066,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
+  align-self: stretch;
+  width: 20px;
   color: var(--st-ink-3);
   font-size: 13px;
   letter-spacing: -1.5px;
@@ -2110,6 +2111,35 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  user-select: text;
+}
+
+.ag-st-pp-content {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.ag-st-pp-row.is-editing {
+  display: block;
+  padding: 10px;
+}
+
+.ag-st-pp-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ag-st-pp-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
 }
 
 .ag-st-pp-title-line {

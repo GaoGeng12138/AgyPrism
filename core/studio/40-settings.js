@@ -1293,58 +1293,147 @@
     const ppListEl = byId('ag-st-prompts-list');
     if (ppListEl) {
       const prompts = Array.isArray(cfg.prompts) ? cfg.prompts : [];
-      if (prompts.length === 0) {
-        ppListEl.innerHTML = '<div class="ag-st-inline-note">暂无快捷提示词模板，可在下方添加。</div>';
-      } else {
-        ppListEl.innerHTML = '';
-        for (let i = 0; i < prompts.length; i++) {
-          const p = prompts[i];
-          const canReorder = !disabled && prompts.length > 1;
-          const item = createEl('div', 'ag-st-pp-row');
-          item.setAttribute('data-pp-idx', String(i));
-          item.draggable = canReorder;
+      if (st.promptEditIdx >= prompts.length) {
+        st.promptEditIdx = -1;
+      }
+      const editingIdx = st.promptEditIdx;
+      const ppSig =
+        (disabled ? '1' : '0') +
+        '|' +
+        editingIdx +
+        '|' +
+        prompts
+          .map((p) => (p.id || '') + '\x1f' + (p.title || '') + '\x1f' + (p.trigger || '') + '\x1f' + (p.content || ''))
+          .join('\x1e');
+      // 正在行内编辑或列表内容未变化时跳过重建，避免后台轮询打断文本选中或清空未保存草稿
+      const activeEditRow = ppListEl.querySelector('.ag-st-pp-row.is-editing');
+      const editingFocused =
+        editingIdx >= 0 &&
+        Boolean(activeEditRow) &&
+        activeEditRow.getAttribute('data-pp-idx') === String(editingIdx) &&
+        activeEditRow.contains(document.activeElement);
+      if (ppListEl.dataset.ppSig !== ppSig && !editingFocused) {
+        ppListEl.dataset.ppSig = ppSig;
+        if (prompts.length === 0) {
+          ppListEl.innerHTML = '<div class="ag-st-inline-note">暂无快捷提示词模板，可在下方添加。</div>';
+        } else {
+          ppListEl.innerHTML = '';
+          for (let i = 0; i < prompts.length; i++) {
+            const p = prompts[i];
+            if (i === editingIdx) {
+              const editItem = createEl('div', 'ag-st-pp-row is-editing');
+              editItem.setAttribute('data-pp-idx', String(i));
+              editItem.draggable = false;
 
-          const handle = createEl('span', canReorder ? 'ag-st-pp-handle' : 'ag-st-pp-handle is-disabled', '⋮⋮');
-          handle.title = canReorder ? '拖拽调整顺序' : '';
-          handle.setAttribute('aria-hidden', 'true');
+              const editForm = createEl('div', 'ag-st-pp-edit-form');
+              const editRow = createEl('div', 'ag-st-pp-form-row');
 
-          const info = createEl('div', 'ag-st-pp-info');
-          const top = createEl('div', 'ag-st-pp-title-line');
-          top.appendChild(createEl('span', 'ag-st-row-label', p.title || '未命名'));
-          if (p.trigger) top.appendChild(createEl('span', 'ag-st-pp-code', ';;' + p.trigger));
-          info.appendChild(top);
-          info.appendChild(createEl('div', 'ag-st-inline-note', String(p.content || '').slice(0, 72)));
+              const titleInput = createEl('input', 'ag-st-input ag-st-pp-edit-title');
+              titleInput.type = 'text';
+              titleInput.maxLength = 48;
+              titleInput.placeholder = '模板标题（如：先给方案）';
+              titleInput.value = String(p.title || '');
+              titleInput.disabled = disabled;
 
-          const actions = createEl('div', 'ag-st-pp-actions');
-          const upBtn = createEl('button', 'ag-st-btn ag-st-pp-move-btn', '↑');
-          upBtn.type = 'button';
-          upBtn.title = '上移';
-          upBtn.setAttribute('aria-label', '上移');
-          upBtn.disabled = disabled || i === 0;
-          upBtn.setAttribute('data-pp-move-idx', String(i));
-          upBtn.setAttribute('data-pp-move-dir', '-1');
+              const trigInput = createEl('input', 'ag-st-input ag-st-pp-edit-trigger');
+              trigInput.type = 'text';
+              trigInput.maxLength = 24;
+              trigInput.placeholder = '短码（可选，如 plan）';
+              trigInput.value = String(p.trigger || '');
+              trigInput.disabled = disabled;
 
-          const downBtn = createEl('button', 'ag-st-btn ag-st-pp-move-btn', '↓');
-          downBtn.type = 'button';
-          downBtn.title = '下移';
-          downBtn.setAttribute('aria-label', '下移');
-          downBtn.disabled = disabled || i === prompts.length - 1;
-          downBtn.setAttribute('data-pp-move-idx', String(i));
-          downBtn.setAttribute('data-pp-move-dir', '1');
+              editRow.appendChild(titleInput);
+              editRow.appendChild(trigInput);
 
-          const delBtn = createEl('button', 'ag-st-btn', '删除');
-          delBtn.type = 'button';
-          delBtn.disabled = disabled;
-          delBtn.setAttribute('data-pp-del-idx', String(i));
+              const contentInput = createEl('textarea', 'ag-st-textarea ag-st-pp-edit-content');
+              contentInput.rows = 3;
+              contentInput.maxLength = 4000;
+              contentInput.placeholder = '提示词正文（支持 {{selection}} 占位符）';
+              contentInput.value = String(p.content || '');
+              contentInput.disabled = disabled;
 
-          actions.appendChild(upBtn);
-          actions.appendChild(downBtn);
-          actions.appendChild(delBtn);
+              const editActions = createEl('div', 'ag-st-pp-edit-actions');
+              const cancelBtn = createEl('button', 'ag-st-btn', '取消');
+              cancelBtn.type = 'button';
+              cancelBtn.disabled = disabled;
+              cancelBtn.setAttribute('data-pp-edit-cancel', '1');
 
-          item.appendChild(handle);
-          item.appendChild(info);
-          item.appendChild(actions);
-          ppListEl.appendChild(item);
+              const saveBtn = createEl('button', 'ag-st-btn is-primary', '保存');
+              saveBtn.type = 'button';
+              saveBtn.disabled = disabled;
+              saveBtn.setAttribute('data-pp-edit-save-idx', String(i));
+
+              editActions.appendChild(cancelBtn);
+              editActions.appendChild(saveBtn);
+
+              editForm.appendChild(editRow);
+              editForm.appendChild(contentInput);
+              editForm.appendChild(editActions);
+              editItem.appendChild(editForm);
+              ppListEl.appendChild(editItem);
+              continue;
+            }
+
+            const canReorder = !disabled && prompts.length > 1 && editingIdx < 0;
+            const item = createEl('div', 'ag-st-pp-row');
+            item.setAttribute('data-pp-idx', String(i));
+            // 默认关闭整行拖拽，仅在按住左侧抓手时临时开启，确保正文可直接框选复制
+            item.draggable = false;
+
+            const handle = createEl('span', canReorder ? 'ag-st-pp-handle' : 'ag-st-pp-handle is-disabled', '⋮⋮');
+            handle.title = canReorder ? '按住抓手拖拽调整顺序' : '';
+            handle.setAttribute('aria-hidden', 'true');
+
+            const info = createEl('div', 'ag-st-pp-info');
+            const top = createEl('div', 'ag-st-pp-title-line');
+            top.appendChild(createEl('span', 'ag-st-row-label', p.title || '未命名'));
+            if (p.trigger) top.appendChild(createEl('span', 'ag-st-pp-code', ';;' + p.trigger));
+            info.appendChild(top);
+            info.appendChild(createEl('div', 'ag-st-inline-note ag-st-pp-content', String(p.content || '')));
+
+            const actions = createEl('div', 'ag-st-pp-actions');
+            const copyBtn = createEl('button', 'ag-st-btn', '复制');
+            copyBtn.type = 'button';
+            copyBtn.title = '复制提示词正文';
+            copyBtn.setAttribute('data-pp-copy-idx', String(i));
+
+            const editBtn = createEl('button', 'ag-st-btn', '编辑');
+            editBtn.type = 'button';
+            editBtn.disabled = disabled;
+            editBtn.setAttribute('data-pp-edit-idx', String(i));
+
+            const upBtn = createEl('button', 'ag-st-btn ag-st-pp-move-btn', '↑');
+            upBtn.type = 'button';
+            upBtn.title = '上移';
+            upBtn.setAttribute('aria-label', '上移');
+            upBtn.disabled = disabled || i === 0;
+            upBtn.setAttribute('data-pp-move-idx', String(i));
+            upBtn.setAttribute('data-pp-move-dir', '-1');
+
+            const downBtn = createEl('button', 'ag-st-btn ag-st-pp-move-btn', '↓');
+            downBtn.type = 'button';
+            downBtn.title = '下移';
+            downBtn.setAttribute('aria-label', '下移');
+            downBtn.disabled = disabled || i === prompts.length - 1;
+            downBtn.setAttribute('data-pp-move-idx', String(i));
+            downBtn.setAttribute('data-pp-move-dir', '1');
+
+            const delBtn = createEl('button', 'ag-st-btn', '删除');
+            delBtn.type = 'button';
+            delBtn.disabled = disabled;
+            delBtn.setAttribute('data-pp-del-idx', String(i));
+
+            actions.appendChild(copyBtn);
+            actions.appendChild(editBtn);
+            actions.appendChild(upBtn);
+            actions.appendChild(downBtn);
+            actions.appendChild(delBtn);
+
+            item.appendChild(handle);
+            item.appendChild(info);
+            item.appendChild(actions);
+            ppListEl.appendChild(item);
+          }
         }
       }
     }

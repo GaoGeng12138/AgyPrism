@@ -69,7 +69,8 @@
     previewAnchorEl: null,
     previewHideTimer: 0,
     previewFadeTimer: 0,
-    previewRaf: 0
+    previewRaf: 0,
+    promptEditIdx: -1
   };
 
   const BACKDROP_STYLE_ITEMS = [

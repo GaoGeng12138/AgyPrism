@@ -669,10 +669,114 @@
       return next;
     }
 
+    function copyPlainText(text, okMsg, failMsg) {
+      const value = String(text || '');
+      const fallbackCopy = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = value;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          if (typeof ta.select === 'function') ta.select();
+          const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
+          if (ta.parentNode) ta.parentNode.removeChild(ta);
+          return Boolean(ok);
+        } catch (err) {
+          return false;
+        }
+      };
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard
+          .writeText(value)
+          .then(() => showToast(okMsg, false))
+          .catch(() => {
+            if (fallbackCopy()) showToast(okMsg, false);
+            else showToast(failMsg, true);
+          });
+      } else if (fallbackCopy()) {
+        showToast(okMsg, false);
+      } else {
+        showToast(failMsg, true);
+      }
+    }
+
     const ppListEl = byId('ag-st-prompts-list');
     if (ppListEl) {
+      function commitPromptEdit(idx, row) {
+        if (!st.settingsLoaded || !row) return;
+        const titleEl = row.querySelector('.ag-st-pp-edit-title');
+        const trigEl = row.querySelector('.ag-st-pp-edit-trigger');
+        const contentEl = row.querySelector('.ag-st-pp-edit-content');
+        const title = String((titleEl && titleEl.value) || '').trim();
+        const trigger = String((trigEl && trigEl.value) || '').trim();
+        const content = String((contentEl && contentEl.value) || '').trim();
+        if (!title || !content) {
+          showToast('请填写模板标题与提示词正文', true);
+          return;
+        }
+        const cur = Array.isArray(st.settings && st.settings.config && st.settings.config.prompts)
+          ? st.settings.config.prompts.slice()
+          : [];
+        if (idx < 0 || idx >= cur.length) {
+          st.promptEditIdx = -1;
+          ppListEl.dataset.ppSig = '';
+          renderSettings();
+          return;
+        }
+        const prev = cur[idx] || {};
+        cur[idx] = {
+          id: prev.id || 'p-' + Date.now().toString(36),
+          title,
+          trigger,
+          content
+        };
+        st.promptEditIdx = -1;
+        ppListEl.dataset.ppSig = '';
+        saveSettingsPatch({ prompts: cur }).then((ok) => {
+          if (ok !== false) showToast('已保存快捷提示词', false);
+        });
+      }
+
       ppListEl.addEventListener('click', (e) => {
         if (!st.settingsLoaded) return;
+        const copyBtn = e.target && e.target.closest ? e.target.closest('[data-pp-copy-idx]') : null;
+        if (copyBtn) {
+          const idx = Number(copyBtn.getAttribute('data-pp-copy-idx'));
+          const cur = Array.isArray(st.settings && st.settings.config && st.settings.config.prompts)
+            ? st.settings.config.prompts
+            : [];
+          if (idx >= 0 && idx < cur.length) {
+            copyPlainText(cur[idx] && cur[idx].content, '已复制提示词正文', '复制失败，请手动选中正文复制');
+          }
+          return;
+        }
+        const editBtn = e.target && e.target.closest ? e.target.closest('[data-pp-edit-idx]') : null;
+        if (editBtn) {
+          const idx = Number(editBtn.getAttribute('data-pp-edit-idx'));
+          if (Number.isInteger(idx) && idx >= 0) {
+            st.promptEditIdx = idx;
+            ppListEl.dataset.ppSig = '';
+            renderSettings();
+            const titleEl = ppListEl.querySelector('.ag-st-pp-row.is-editing .ag-st-pp-edit-title');
+            if (titleEl && typeof titleEl.focus === 'function') titleEl.focus();
+          }
+          return;
+        }
+        const cancelBtn = e.target && e.target.closest ? e.target.closest('[data-pp-edit-cancel]') : null;
+        if (cancelBtn) {
+          st.promptEditIdx = -1;
+          ppListEl.dataset.ppSig = '';
+          renderSettings();
+          return;
+        }
+        const saveBtn = e.target && e.target.closest ? e.target.closest('[data-pp-edit-save-idx]') : null;
+        if (saveBtn) {
+          const idx = Number(saveBtn.getAttribute('data-pp-edit-save-idx'));
+          const row = saveBtn.closest('.ag-st-pp-row.is-editing');
+          commitPromptEdit(idx, row);
+          return;
+        }
         const moveBtn = e.target && e.target.closest ? e.target.closest('[data-pp-move-idx]') : null;
         if (moveBtn) {
           const idx = Number(moveBtn.getAttribute('data-pp-move-idx'));
@@ -682,6 +786,8 @@
             : [];
           const next = reorderPrompts(cur, idx, idx + dir);
           if (next) {
+            st.promptEditIdx = -1;
+            ppListEl.dataset.ppSig = '';
             saveSettingsPatch({ prompts: next });
           }
           return;
@@ -694,15 +800,43 @@
           : [];
         if (idx >= 0 && idx < cur.length) {
           cur.splice(idx, 1);
+          st.promptEditIdx = -1;
+          ppListEl.dataset.ppSig = '';
           saveSettingsPatch({ prompts: cur }).then((ok) => {
             if (ok !== false) showToast('已删除快捷提示词', false);
           });
         }
       });
 
+      ppListEl.addEventListener('keydown', (e) => {
+        if (st.promptEditIdx < 0) return;
+        const editRow = e.target && e.target.closest ? e.target.closest('.ag-st-pp-row.is-editing') : null;
+        if (!editRow) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          st.promptEditIdx = -1;
+          ppListEl.dataset.ppSig = '';
+          renderSettings();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          const idx = Number(editRow.getAttribute('data-pp-idx'));
+          commitPromptEdit(idx, editRow);
+        }
+      });
+
+      let ppDragArmedRow = null;
       let ppDragIdx = -1;
       let ppDropRow = null;
       let ppDropAfter = false;
+
+      function disarmPpDrag() {
+        if (ppDragArmedRow) {
+          ppDragArmedRow.draggable = false;
+          ppDragArmedRow = null;
+        }
+      }
 
       function clearPpDragIndicator() {
         if (ppDropRow) {
@@ -714,24 +848,42 @@
 
       function clearPpDragState() {
         clearPpDragIndicator();
+        disarmPpDrag();
         ppDragIdx = -1;
         const dragging = ppListEl.querySelector('.ag-st-pp-row.is-dragging');
         if (dragging) dragging.classList.remove('is-dragging');
       }
 
+      // 仅在按下左侧抓手（⋮⋮）时临时开启整行拖拽，松手或拖拽结束立即还原，避免拦截正文框选复制
+      ppListEl.addEventListener('mousedown', (e) => {
+        disarmPpDrag();
+        if (!st.settingsLoaded || st.promptEditIdx >= 0) return;
+        const handle = e.target && e.target.closest ? e.target.closest('.ag-st-pp-handle:not(.is-disabled)') : null;
+        if (!handle) return;
+        const row = handle.closest('.ag-st-pp-row[data-pp-idx]');
+        if (!row) return;
+        row.draggable = true;
+        ppDragArmedRow = row;
+      });
+
+      window.addEventListener('mouseup', disarmPpDrag);
+
       ppListEl.addEventListener('dragstart', (e) => {
-        if (!st.settingsLoaded) {
+        if (!st.settingsLoaded || st.promptEditIdx >= 0) {
           e.preventDefault();
-          return;
-        }
-        if (e.target && e.target.closest && e.target.closest('button')) {
-          e.preventDefault();
+          disarmPpDrag();
           return;
         }
         const row = e.target && e.target.closest ? e.target.closest('.ag-st-pp-row[data-pp-idx]') : null;
-        if (!row || !row.draggable) return;
+        if (!row || row !== ppDragArmedRow || !row.draggable) {
+          e.preventDefault();
+          return;
+        }
         const idx = Number(row.getAttribute('data-pp-idx'));
-        if (!Number.isInteger(idx) || idx < 0) return;
+        if (!Number.isInteger(idx) || idx < 0) {
+          e.preventDefault();
+          return;
+        }
         ppDragIdx = idx;
         row.classList.add('is-dragging');
         try {
@@ -819,6 +971,8 @@
           ? st.settings.config.prompts.slice()
           : [];
         cur.push({ id: 'p-' + Date.now().toString(36), title, trigger, content });
+        st.promptEditIdx = -1;
+        if (ppListEl) ppListEl.dataset.ppSig = '';
         saveSettingsPatch({ prompts: cur }).then((ok) => {
           if (ok !== false) {
             if (titleEl) titleEl.value = '';
